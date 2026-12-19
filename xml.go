@@ -12,15 +12,17 @@ const (
 	davNamespace     = "DAV:"
 	caldavNamespace  = "urn:ietf:params:xml:ns:caldav"
 	carddavNamespace = "urn:ietf:params:xml:ns:carddav"
+	appleNamespace   = "http://apple.com/ns/ical/"
 )
 
 // A response declares these prefixes on its root element.
-var prefixes = map[string]string{davNamespace: "D", caldavNamespace: "C", carddavNamespace: "CR"}
+var prefixes = map[string]string{davNamespace: "D", caldavNamespace: "C", carddavNamespace: "CR", appleNamespace: "A"}
 
 type element struct {
-	Name     xml.Name
-	Children []*element
-	Text     string
+	Name       xml.Name
+	Attributes map[string]string
+	Children   []*element
+	Text       string
 }
 
 func davName(local string) xml.Name { return xml.Name{Space: davNamespace, Local: local} }
@@ -29,9 +31,34 @@ func dav(local string, children ...*element) *element {
 	return &element{Name: davName(local), Children: children}
 }
 
+func named(name xml.Name, children ...*element) *element {
+	return &element{Name: name, Children: children}
+}
+
 func (e *element) withText(text string) *element {
 	e.Text = text
 	return e
+}
+
+func (e *element) withAttribute(key, value string) *element {
+	if e.Attributes == nil {
+		e.Attributes = map[string]string{}
+	}
+	e.Attributes[key] = value
+	return e
+}
+
+// child returns the first child with the local name, whatever its namespace, or nil.
+func (e *element) child(local string) *element {
+	if e == nil {
+		return nil
+	}
+	for _, child := range e.Children {
+		if child.Name.Local == local {
+			return child
+		}
+	}
+	return nil
 }
 
 // parseXML reads one document and returns nil for an empty body.
@@ -94,6 +121,14 @@ func (e *element) write(buffer *bytes.Buffer, isRoot bool) {
 		for _, namespace := range namespaces {
 			writeAttribute(buffer, "xmlns:"+prefixes[namespace], namespace)
 		}
+	}
+	keys := make([]string, 0, len(e.Attributes))
+	for key := range e.Attributes {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		writeAttribute(buffer, key, e.Attributes[key])
 	}
 	if e.Text == "" && len(e.Children) == 0 {
 		buffer.WriteString("/>")

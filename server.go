@@ -2,6 +2,9 @@ package main
 
 import (
 	"crypto/subtle"
+	"errors"
+	"io/fs"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -10,7 +13,21 @@ import (
 )
 
 var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, resource){
-	"PROPFIND": (*server).propfind,
+	"PROPFIND":        (*server).propfind,
+	"PROPPATCH":       (*server).proppatch,
+	"MKCOL":           (*server).makeCollection,
+	"MKCALENDAR":      (*server).makeCollection,
+	http.MethodDelete: (*server).delete,
+}
+
+// fail answers 404 for a missing collection and 500 for any other error.
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, "The path names a resource that is absent.", http.StatusNotFound)
+		return
+	}
+	log.Print(err)
+	http.Error(w, "The server failed to handle the request.", http.StatusInternalServerError)
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -27,9 +44,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	target, isResource := resolve(r.URL.Path)
 	if !isResource {
-		http.Error(w, "The path names a resource that is absent.", http.StatusNotFound)
+		fail(w, fs.ErrNotExist)
 		return
 	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	if handle, isHandled := handlers[r.Method]; isHandled {
 		handle(s, w, r, target)
