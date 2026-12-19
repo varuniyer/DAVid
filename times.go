@@ -9,31 +9,60 @@ import (
 	_ "time/tzdata"
 )
 
-// time reads the line's value: a DATE as its midnight in UTC, a DATE-TIME with Z as UTC, and any other
-// DATE-TIME as a local time of the zone that TZID names, or of UTC without one. RFC 5545 section 3.3.5
+// localTime returns the instant of a local time that fields holds in UTC's fields. RFC 5545 section 3.3.5
 // gives a local time that a zone has twice its first instant, and one that it skips the offset before the gap.
-func (line contentLine) time() (time.Time, error) {
+func localTime(fields time.Time, location *time.Location) time.Time {
+	_, before := fields.Add(-24 * time.Hour).In(location).Zone()
+	first := fields.Add(-time.Duration(before) * time.Second)
+	_, after := first.In(location).Zone()
+	later := fields.Add(-time.Duration(after) * time.Second)
+	if _, offset := later.In(location).Zone(); after != before && offset == after {
+		return later.In(location)
+	}
+	return first.In(location)
+}
+
+// readTime reads a DATE as its midnight in UTC, a DATE-TIME with Z as UTC, and any other DATE-TIME as
+// a local time of the location.
+func readTime(text string, location *time.Location) (time.Time, error) {
 	for _, layout := range []string{"20060102", "20060102T150405Z"} {
-		if at, err := time.Parse(layout, line.value); err == nil {
+		if at, err := time.Parse(layout, text); err == nil {
 			return at, nil
 		}
 	}
+	fields, err := time.Parse("20060102T150405", text)
+	return localTime(fields, location), err
+}
+
+// times reads the line's value as DATE and DATE-TIME values between commas, of which a PERIOD gives
+// its start. A local time is of the zone that TZID names, or of UTC without one.
+func (line contentLine) times() ([]time.Time, error) {
 	location := time.UTC
 	if zone := line.parameters["TZID"]; len(zone) > 0 {
 		var err error
 		if location, err = time.LoadLocation(zone[0]); err != nil {
-			return time.Time{}, err
+			return nil, err
 		}
 	}
-	naive, err := time.Parse("20060102T150405", line.value)
-	_, before := naive.Add(-24 * time.Hour).In(location).Zone()
-	first := naive.Add(-time.Duration(before) * time.Second)
-	_, after := first.In(location).Zone()
-	later := naive.Add(-time.Duration(after) * time.Second)
-	if _, offset := later.In(location).Zone(); after != before && offset == after {
-		return later.In(location), err
+	var times []time.Time
+	for _, item := range strings.Split(line.value, ",") {
+		start, _, _ := strings.Cut(item, "/")
+		at, err := readTime(start, location)
+		if err != nil {
+			return nil, err
+		}
+		times = append(times, at)
 	}
-	return first.In(location), err
+	return times, nil
+}
+
+// time reads the line's value as one DATE or DATE-TIME.
+func (line contentLine) time() (time.Time, error) {
+	times, err := line.times()
+	if err != nil || len(times) != 1 {
+		return time.Time{}, fmt.Errorf("%s holds another value than one date or date-time: %v", line.name, err)
+	}
+	return times[0], nil
 }
 
 // readDuration reads a DURATION such as P1W, -PT15M, or P1DT2H30M.

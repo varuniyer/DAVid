@@ -75,6 +75,19 @@ func todo(uid, lines string) string {
 		"\r\nDTSTAMP:20260101T000000Z\r\n" + lines + "END:VTODO\r\nEND:VCALENDAR\r\n"
 }
 
+// An empty body stands for a collection to make at the path.
+func store(t *testing.T, url string, pathsAndBodies [][2]string) {
+	for _, stored := range pathsAndBodies {
+		path, body, method := stored[0], stored[1], "PUT"
+		if body == "" {
+			method = "MKCOL"
+		}
+		if code := send(t, method, url+path, body); code != http.StatusCreated {
+			t.Fatalf("%s %s answered %d", method, path, code)
+		}
+	}
+}
+
 // report sends a REPORT and returns the paths its multistatus names, in order.
 func report(t *testing.T, url, body string) []string {
 	request, err := http.NewRequest("REPORT", url, strings.NewReader(body))
@@ -102,7 +115,7 @@ func report(t *testing.T, url, body string) []string {
 
 func TestQueries(t *testing.T) {
 	url, _ := start(t)
-	for _, stored := range [][2]string{
+	store(t, url, [][2]string{
 		{"/calendars/tasks/", ""},
 		{"/calendars/tasks/due.ics", todo("due", "SUMMARY:Pay Rent\r\nDUE:20260310T170000Z\r\n")},
 		{"/calendars/tasks/open.ics", todo("open", "SUMMARY:someday\r\n")},
@@ -110,15 +123,7 @@ func TestQueries(t *testing.T) {
 		{"/addressbooks/people/", ""},
 		{"/addressbooks/people/ada.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:ada\r\nFN:Ada Lovelace\r\nEMAIL;TYPE=work:ada@example.org\r\nEMAIL;TYPE=home:countess@example.net\r\nEND:VCARD\r\n"},
 		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nEND:VCARD\r\n"},
-	} {
-		path, body, method := stored[0], stored[1], "PUT"
-		if body == "" {
-			method = "MKCOL"
-		}
-		if code := send(t, method, url+path, body); code != http.StatusCreated {
-			t.Fatalf("%s %s answered %d", method, path, code)
-		}
-	}
+	})
 	tasks := func(filter string) string {
 		return strings.Join(report(t, url+"/calendars/tasks/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
 			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO">`+filter+`</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`), " ")
@@ -151,6 +156,51 @@ func TestQueries(t *testing.T) {
 	} {
 		if query.got != query.want {
 			t.Errorf("%s found %q, not %q", query.name, query.got, query.want)
+		}
+	}
+}
+
+// The events share a UID, so they are one recurring event and its replaced occurrences.
+func recurring(events ...string) string {
+	object := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//david//test//EN\r\n"
+	for _, lines := range events {
+		object += "BEGIN:VEVENT\r\nUID:recurring\r\nDTSTAMP:20260101T000000Z\r\n" + lines + "END:VEVENT\r\n"
+	}
+	return object + "END:VCALENDAR\r\n"
+}
+
+func TestRecurringEvents(t *testing.T) {
+	url, _ := start(t)
+	// Each object recurs daily at 09:00 in Berlin from Monday 2026-01-05 and lasts an hour.
+	const dailyEvent = "DTSTART;TZID=Europe/Berlin:20260105T090000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=5\r\n"
+	store(t, url, [][2]string{
+		{"/calendars/work/", ""},
+		{"/calendars/work/plain.ics", recurring(dailyEvent)},
+		{"/calendars/work/excepted.ics", recurring(dailyEvent + "EXDATE;TZID=Europe/Berlin:20260106T090000,20260107T090000\r\n")},
+		{"/calendars/work/added.ics", recurring(dailyEvent + "RDATE;TZID=Europe/Berlin:20260120T090000\r\n")},
+		{"/calendars/work/moved.ics", recurring(dailyEvent, "RECURRENCE-ID;TZID=Europe/Berlin:20260106T090000\r\nDTSTART;TZID=Europe/Berlin:20260113T150000\r\nDURATION:PT1H\r\n")},
+		{"/calendars/work/allday.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;UNTIL=20260119\r\n")},
+		{"/calendars/work/endless.ics", recurring("DTSTART:20260105T080000Z\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30\r\n")},
+	})
+	// 09:00 in Berlin is 08:00 UTC in January. A query leaves out the object whose rule reaches its limit.
+	for _, query := range []struct{ name, timeRange, want string }{
+		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added plain"},
+		{"the hour before Tuesday's occurrence", `start="20260106T070000Z" end="20260106T080000Z"`, ""},
+		{"the last minute of Friday's occurrence", `start="20260109T085900Z" end="20260109T120000Z"`, "added excepted moved plain"},
+		{"the day after the last occurrence", `start="20260110T000000Z" end="20260111T000000Z"`, ""},
+		{"the time that the replacement has", `start="20260113T140000Z" end="20260113T150000Z"`, "moved"},
+		{"the added date", `start="20260120T000000Z" end="20260121T000000Z"`, "added"},
+		{"the third Monday", `start="20260119T120000Z" end="20260119T130000Z"`, "allday"},
+		{"the fourth Monday", `start="20260126T000000Z" end="20260127T000000Z"`, ""},
+		{"every time from Friday on", `start="20260109T090000Z"`, "added allday moved"},
+	} {
+		got := report(t, url+"/calendars/work/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
+			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range `+query.timeRange+`/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
+		for index, path := range got {
+			got[index] = strings.TrimSuffix(strings.TrimPrefix(path, "/calendars/work/"), ".ics")
+		}
+		if strings.Join(got, " ") != query.want {
+			t.Errorf("%s found %v, not %s", query.name, got, query.want)
 		}
 	}
 }

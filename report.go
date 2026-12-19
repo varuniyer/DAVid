@@ -120,7 +120,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 					log.Printf("%s: %v", path, err)
 					continue
 				}
-				if matched, err = componentMatches(root, calendar, ranges); err != nil {
+				if matched, err = componentMatches(root, calendar, nil, ranges); err != nil {
 					log.Printf("%s: %v", path, err)
 					continue
 				}

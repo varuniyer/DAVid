@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/teambition/rrule-go"
 )
 
 // A timeRange is a query's time-range element, in which a nil start or end leaves that side unbounded.
@@ -139,8 +137,9 @@ func passes(requiresAll bool, passed, total int) bool {
 	return total == 0 || passed > 0
 }
 
-// componentMatches applies a comp-filter element's tests to a component of the name it selects.
-func componentMatches(filter *element, subject *component, ranges map[*element]timeRange) (bool, error) {
+// componentMatches applies a comp-filter element's tests to a component of the name it selects, which
+// its parent holds beside the siblings.
+func componentMatches(filter *element, subject *component, siblings []*component, ranges map[*element]timeRange) (bool, error) {
 	for _, test := range filter.Children {
 		matched := true
 		switch test.Name.Local {
@@ -183,33 +182,43 @@ func componentMatches(filter *element, subject *component, ranges map[*element]t
 				if stated, hasEnd := times["DTEND"]; hasEnd {
 					end = stated
 				}
-				matched = queried.overlaps(start, end)
-				if line := subject.first("RRULE"); line != nil {
-					option, err := rrule.StrToROption(line.value)
-					if err != nil {
-						return false, err
-					}
-					rule, err := rrule.NewRRule(*option)
-					if err != nil {
-						return false, err
-					}
-					recurrence := rrule.Set{}
-					recurrence.RRule(rule)
-					recurrence.DTStart(start)
-					for name, add := range map[string]func(time.Time){"EXDATE": recurrence.ExDate, "RDATE": recurrence.RDate} {
-						for _, line := range subject.all(name) {
-							at, err := line.time()
-							if err != nil {
-								return false, err
-							}
-							add(at)
+				// The component recurs at its start, at each RDATE, and at each occurrence of its RRULE. An
+				// EXDATE removes the time it names, and a sibling removes the time its RECURRENCE-ID names.
+				added, removed := []time.Time{start}, []time.Time{}
+				isReplacement := subject.first("RECURRENCE-ID") != nil
+				for _, holder := range append([]*component{subject}, siblings...) {
+					for _, line := range holder.lines {
+						var list *[]time.Time
+						switch {
+						case holder == subject && line.name == "RDATE":
+							list = &added
+						case holder == subject && line.name == "EXDATE", holder != subject && holder.name == subject.name && !isReplacement && line.name == "RECURRENCE-ID":
+							list = &removed
+						default:
+							continue
 						}
+						listed, err := line.times()
+						if err != nil {
+							return false, err
+						}
+						*list = append(*list, listed...)
 					}
-					// The loop ends at the first occurrence that overlaps or starts at or after the range's end.
-					matched = false
-					next := recurrence.Iterator()
-					for occurrence, hasNext := next(); hasNext && !matched && queried.endsAfter(occurrence); occurrence, hasNext = next() {
-						matched = queried.overlaps(occurrence, occurrence.Add(end.Sub(start)))
+				}
+				duration := end.Sub(start)
+				overlapping := func(occurrence time.Time) bool {
+					return !slices.ContainsFunc(removed, occurrence.Equal) && queried.overlaps(occurrence, occurrence.Add(duration))
+				}
+				matched = slices.ContainsFunc(added, overlapping)
+				if line := subject.first("RRULE"); line != nil && !matched && !isReplacement {
+					rule, err := readRecurrenceRule(line.value, start.Location())
+					if err != nil {
+						return false, err
+					}
+					if err := rule.occurrences(start, duration, queried, func(occurrence time.Time) bool {
+						matched = overlapping(occurrence)
+						return !matched
+					}); err != nil {
+						return false, err
 					}
 				}
 			case subject.name != "VTODO":
@@ -243,7 +252,7 @@ func componentMatches(filter *element, subject *component, ranges map[*element]t
 			matched = isAbsent
 			for _, child := range subject.children {
 				if child.name == strings.ToUpper(test.Attributes["name"]) {
-					passed, err := componentMatches(test, child, ranges)
+					passed, err := componentMatches(test, child, subject.children, ranges)
 					if err != nil {
 						return false, err
 					}
