@@ -69,6 +69,11 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 		}
 		// A query without a filter, or with a filter that holds no test, takes every object.
 		filter := body.child("filter")
+		ranges := map[*element]timeRange{}
+		if err := readTimeRanges(filter, ranges); err != nil {
+			http.Error(w, "A time-range takes a start and an end of the form 20260310T170000Z.", http.StatusBadRequest)
+			return
+		}
 		for _, path := range paths {
 			object, _ := resolve(path)
 			loaded, err := s.load(object)
@@ -90,10 +95,10 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 					}
 					var candidates []candidate
 					for _, field := range card[strings.ToUpper(propFilter.Attributes["name"])] {
-						candidates = append(candidates, candidate{field.Value, field.Params})
+						candidates = append(candidates, candidate{value: field.Value, parameters: field.Params})
 					}
 					total++
-					if propertyMatches(propFilter, candidates, propFilter.Attributes["test"] == "allof") {
+					if propertyMatches(propFilter, candidates, propFilter.Attributes["test"] == "allof", ranges) {
 						passed++
 					}
 				}
@@ -104,7 +109,10 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 					log.Printf("%s: %v", path, err)
 					continue
 				}
-				matched = componentMatches(root, calendar.Component)
+				if matched, err = componentMatches(root, calendar.Component, ranges); err != nil {
+					log.Printf("%s: %v", path, err)
+					continue
+				}
 			}
 			if matched {
 				responses = append(responses, s.response(loaded, body.child("prop")))

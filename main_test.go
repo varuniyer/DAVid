@@ -103,6 +103,7 @@ func TestQueries(t *testing.T) {
 		{"/calendars/tasks/", ""},
 		{"/calendars/tasks/due.ics", todo("due", "SUMMARY:Pay Rent\r\nDUE:20260310T170000Z\r\n")},
 		{"/calendars/tasks/open.ics", todo("open", "SUMMARY:someday\r\n")},
+		{"/calendars/tasks/zoned.ics", todo("zoned", "SUMMARY:call\r\nDTSTART;TZID=America/Chicago:20260601T230000\r\n")},
 		{"/addressbooks/people/", ""},
 		{"/addressbooks/people/ada.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:ada\r\nFN:Ada Lovelace\r\nEMAIL;TYPE=work:ada@example.org\r\nEMAIL;TYPE=home:countess@example.net\r\nEND:VCARD\r\n"},
 		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nEND:VCARD\r\n"},
@@ -122,14 +123,22 @@ func TestQueries(t *testing.T) {
 	people := func(filter string) string {
 		return strings.Join(report(t, url+"/addressbooks/people/", `<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>`+filter+`</C:addressbook-query>`), " ")
 	}
-	const due, open = "/calendars/tasks/due.ics", "/calendars/tasks/open.ics"
+	const due, open, zoned = "/calendars/tasks/due.ics", "/calendars/tasks/open.ics", "/calendars/tasks/zoned.ics"
 	const ada, alan = "/addressbooks/people/ada.vcf", "/addressbooks/people/alan.vcf"
+	// 23:00 on June 1 in Chicago is 04:00 UTC on June 2. A task without a date matches every range.
 	for _, query := range []struct{ name, got, want string }{
-		{"no task test", tasks(``), due + " " + open},
+		{"no task test", tasks(``), due + " " + open + " " + zoned},
+		{"a range around the due time", tasks(`<C:time-range start="20260310T000000Z" end="20260311T000000Z"/>`), due + " " + open},
+		{"a range that ends at the due time", tasks(`<C:time-range start="20260301T000000Z" end="20260310T170000Z"/>`), due + " " + open},
+		{"a range that starts at the due time", tasks(`<C:time-range start="20260310T170000Z" end="20260311T000000Z"/>`), open},
+		{"June 2 in UTC", tasks(`<C:time-range start="20260602T000000Z" end="20260603T000000Z"/>`), open + " " + zoned},
+		{"June 1 in UTC", tasks(`<C:time-range start="20260601T000000Z" end="20260602T000000Z"/>`), open},
+		{"a range without an end", tasks(`<C:time-range start="20260501T000000Z"/>`), open + " " + zoned},
+		{"a property in a range", tasks(`<C:prop-filter name="DUE"><C:time-range start="20260310T000000Z" end="20260311T000000Z"/></C:prop-filter>`), due},
 		{"text in another case", tasks(`<C:prop-filter name="SUMMARY"><C:text-match>pay rent</C:text-match></C:prop-filter>`), due},
 		{"text under i;octet", tasks(`<C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">pay rent</C:text-match></C:prop-filter>`), ""},
-		{"a property that is absent", tasks(`<C:prop-filter name="DUE"><C:is-not-defined/></C:prop-filter>`), open},
-		{"a component that is absent", tasks(`<C:comp-filter name="VALARM"><C:is-not-defined/></C:comp-filter>`), due + " " + open},
+		{"a property that is absent", tasks(`<C:prop-filter name="DUE"><C:is-not-defined/></C:prop-filter>`), open + " " + zoned},
+		{"a component that is absent", tasks(`<C:comp-filter name="VALARM"><C:is-not-defined/></C:comp-filter>`), due + " " + open + " " + zoned},
 		{"no contact filter", people(``), ada + " " + alan},
 		{"an empty contact filter", people(`<C:filter/>`), ada + " " + alan},
 		{"the second EMAIL field", people(`<C:filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">EXAMPLE.NET</C:text-match></C:prop-filter></C:filter>`), ada},
@@ -179,6 +188,32 @@ func TestCalendar(t *testing.T) {
 	if err != nil || weekly.Data.Events()[0].Props.Get(ical.PropRecurrenceRule).Value != "FREQ=WEEKLY" {
 		t.Fatalf("GET of the weekly event %+v, %v", weekly, err)
 	}
+	inRange := func(start, end time.Time) []string {
+		found, err := client.QueryCalendar(ctx, "/calendars/work/", &caldav.CalendarQuery{
+			CompRequest: caldav.CalendarCompRequest{Name: "VCALENDAR", AllProps: true, AllComps: true},
+			CompFilter: caldav.CompFilter{Name: "VCALENDAR", Comps: []caldav.CompFilter{
+				{Name: "VEVENT", Start: start, End: end}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, object := range found {
+			paths = append(paths, object.Path)
+		}
+		return paths
+	}
+	// March 2026 holds occurrences of the weekly event alone, February 9 to 11 holds both, and 2025 holds neither.
+	if got := inRange(time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 8, 0, 0, 0, 0, time.UTC)); len(got) != 1 || got[0] != "/calendars/work/weekly.ics" {
+		t.Errorf("March query found %v", got)
+	}
+	if got := inRange(time.Date(2026, 2, 9, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 11, 0, 0, 0, 0, time.UTC)); len(got) != 2 {
+		t.Errorf("February query found %v", got)
+	}
+	if got := inRange(time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 3, 8, 0, 0, 0, 0, time.UTC)); len(got) != 0 {
+		t.Errorf("2025 query found %v", got)
+	}
+
 	fetched, err := client.MultiGetCalendar(ctx, "/calendars/work/", &caldav.CalendarMultiGet{
 		Paths:       []string{"/calendars/work/single.ics"},
 		CompRequest: caldav.CalendarCompRequest{Name: "VCALENDAR", AllProps: true, AllComps: true},
@@ -285,6 +320,7 @@ func TestRefusals(t *testing.T) {
 		{"GET", "/addressbooks/people/absent.vcf", "", http.StatusNotFound},
 		{"REPORT", "/addressbooks/people/", "", http.StatusBadRequest},
 		{"REPORT", "/addressbooks/people/", `<D:expand-property xmlns:D="DAV:"/>`, http.StatusForbidden},
+		{"REPORT", "/addressbooks/people/", `<C:calendar-query xmlns:C="urn:ietf:params:xml:ns:caldav"><C:filter><C:comp-filter name="VCALENDAR"><C:time-range start="tomorrow"/></C:comp-filter></C:filter></C:calendar-query>`, http.StatusBadRequest},
 		{"REPORT", "/addressbooks/", `<C:addressbook-query xmlns:C="urn:ietf:params:xml:ns:carddav"/>`, http.StatusForbidden},
 		{"PROPPATCH", "/addressbooks/absent/", "", http.StatusForbidden},
 		{"DELETE", "/addressbooks/absent/", "", http.StatusNotFound},

@@ -2,9 +2,65 @@ package main
 
 import (
 	"strings"
+	"time"
+	// The embedded time zone database resolves a TZID on a machine that has none.
+	_ "time/tzdata"
 
 	"github.com/emersion/go-ical"
 )
+
+// A timeRange is a query's time-range element, in which a nil start or end leaves that side unbounded.
+type timeRange struct{ start, end *time.Time }
+
+// readTimeRanges adds every time-range element under the filter to ranges, and it fails for a
+// start or an end in another form than a UTC date-time.
+func readTimeRanges(filter *element, ranges map[*element]timeRange) error {
+	if filter == nil {
+		return nil
+	}
+	for _, child := range filter.Children {
+		if child.Name.Local != "time-range" {
+			if err := readTimeRanges(child, ranges); err != nil {
+				return err
+			}
+			continue
+		}
+		var queried timeRange
+		for name, bound := range map[string]**time.Time{"start": &queried.start, "end": &queried.end} {
+			if text, isStated := child.Attributes[name]; isStated {
+				at, err := time.Parse("20060102T150405Z", text)
+				if err != nil {
+					return err
+				}
+				*bound = &at
+			}
+		}
+		ranges[child] = queried
+	}
+	return nil
+}
+
+func (queried timeRange) startsBefore(at time.Time) bool {
+	return queried.start == nil || queried.start.Before(at)
+}
+func (queried timeRange) startsBy(at time.Time) bool {
+	return queried.start == nil || !queried.start.After(at)
+}
+func (queried timeRange) endsAfter(at time.Time) bool {
+	return queried.end == nil || queried.end.After(at)
+}
+func (queried timeRange) endsFrom(at time.Time) bool {
+	return queried.end == nil || !queried.end.Before(at)
+}
+
+// overlaps applies RFC 4791 section 9.9's rule for a component that lasts from start to end, where
+// equal times mean an instant.
+func (queried timeRange) overlaps(start, end time.Time) bool {
+	if end.After(start) {
+		return queried.startsBefore(end) && queried.endsAfter(start)
+	}
+	return queried.startsBy(start) && queried.endsAfter(start)
+}
 
 // textMatches applies a text-match element: a comparison under its match-type, which ignores case
 // unless the collation is i;octet, inverted by negate-condition.
@@ -28,14 +84,16 @@ func textMatches(test *element, value string) bool {
 }
 
 // A candidate is one property of a component or one field of a card, which a prop-filter tests.
+// Its at is the time of a property whose value is a date or a date-time.
 type candidate struct {
 	value      string
 	parameters map[string][]string
+	at         *time.Time
 }
 
 // propertyMatches applies a prop-filter to the properties of its name. It passes when one of them
 // passes the filter's tests, or with is-not-defined when the object has no property of that name.
-func propertyMatches(propFilter *element, candidates []candidate, requiresAll bool) bool {
+func propertyMatches(propFilter *element, candidates []candidate, requiresAll bool, ranges map[*element]timeRange) bool {
 	if propFilter.child("is-not-defined") != nil {
 		return len(candidates) == 0
 	}
@@ -46,6 +104,8 @@ func propertyMatches(propFilter *element, candidates []candidate, requiresAll bo
 			switch test.Name.Local {
 			case "text-match":
 				isPassed = textMatches(test, tested.value)
+			case "time-range":
+				isPassed = tested.at != nil && ranges[test].overlaps(*tested.at, *tested.at)
 			case "param-filter":
 				// A param-filter passes when one value of its parameter passes its text-match, or
 				// with is-not-defined when the property has no value for the parameter.
@@ -81,16 +141,84 @@ func passes(requiresAll bool, passed, total int) bool {
 }
 
 // componentMatches applies a comp-filter element's tests to a component of the name it selects.
-func componentMatches(filter *element, component *ical.Component) bool {
+func componentMatches(filter *element, component *ical.Component, ranges map[*element]timeRange) (bool, error) {
 	for _, test := range filter.Children {
 		matched := true
 		switch test.Name.Local {
+		case "time-range":
+			// The component, or one occurrence of its recurrence, overlaps the range.
+			queried := ranges[test]
+			times := map[string]time.Time{}
+			for _, name := range []string{ical.PropDateTimeStart, ical.PropDateTimeEnd, ical.PropDue, ical.PropCompleted, ical.PropCreated} {
+				if property := component.Props.Get(name); property != nil {
+					at, err := property.DateTime(time.UTC)
+					if err != nil {
+						return false, err
+					}
+					times[name] = at
+				}
+			}
+			start, hasStart := times[ical.PropDateTimeStart]
+			due, hasDue := times[ical.PropDue]
+			completed, hasCompleted := times[ical.PropCompleted]
+			created, hasCreated := times[ical.PropCreated]
+			switch {
+			case hasStart:
+				// Without DTEND, DUE, or DURATION, a date lasts its day and a date-time is an instant.
+				end := start
+				if component.Props.Get(ical.PropDateTimeStart).ValueType() == ical.ValueDate {
+					end = start.Add(24 * time.Hour)
+				}
+				if property := component.Props.Get(ical.PropDuration); property != nil {
+					duration, err := property.Duration()
+					if err != nil {
+						return false, err
+					}
+					end = start.Add(duration)
+				}
+				if hasDue {
+					end = due
+				}
+				if stated, hasEnd := times[ical.PropDateTimeEnd]; hasEnd {
+					end = stated
+				}
+				recurrence, err := component.RecurrenceSet(time.UTC)
+				if err != nil {
+					return false, err
+				}
+				matched = recurrence == nil && queried.overlaps(start, end)
+				if recurrence != nil {
+					// The loop ends at the first occurrence that overlaps or starts at or after the range's end.
+					next := recurrence.Iterator()
+					for occurrence, hasNext := next(); hasNext && !matched && queried.endsAfter(occurrence); occurrence, hasNext = next() {
+						matched = queried.overlaps(occurrence, occurrence.Add(end.Sub(start)))
+					}
+				}
+			case component.Name != ical.CompToDo:
+				matched = false
+			// The remaining cases are RFC 4791 section 9.9's rows for a VTODO that has no DTSTART,
+			// of which a VTODO with none of the three times matches every range.
+			case hasDue:
+				matched = queried.startsBefore(due) && queried.endsFrom(due)
+			case hasCompleted && hasCreated:
+				matched = (queried.startsBy(created) || queried.startsBy(completed)) &&
+					(queried.endsFrom(created) || queried.endsFrom(completed))
+			case hasCompleted:
+				matched = queried.startsBy(completed) && queried.endsFrom(completed)
+			case hasCreated:
+				matched = queried.endsAfter(created)
+			}
 		case "prop-filter":
 			var candidates []candidate
-			for _, property := range component.Props.Values(strings.ToUpper(test.Attributes["name"])) {
-				candidates = append(candidates, candidate{property.Value, property.Params})
+			properties := component.Props.Values(strings.ToUpper(test.Attributes["name"]))
+			for index := range properties {
+				tested := candidate{value: properties[index].Value, parameters: properties[index].Params}
+				if at, err := properties[index].DateTime(time.UTC); err == nil {
+					tested.at = &at
+				}
+				candidates = append(candidates, tested)
 			}
-			matched = propertyMatches(test, candidates, true)
+			matched = propertyMatches(test, candidates, true, ranges)
 		case "comp-filter":
 			// A nested filter passes when one child of its name passes, or with is-not-defined
 			// when the component has no child of that name.
@@ -98,13 +226,17 @@ func componentMatches(filter *element, component *ical.Component) bool {
 			matched = isAbsent
 			for _, child := range component.Children {
 				if child.Name == strings.ToUpper(test.Attributes["name"]) {
-					matched = !isAbsent && (matched || componentMatches(test, child))
+					passed, err := componentMatches(test, child, ranges)
+					if err != nil {
+						return false, err
+					}
+					matched = !isAbsent && (matched || passed)
 				}
 			}
 		}
 		if !matched {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
