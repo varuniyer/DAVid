@@ -1,15 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
-
-	"github.com/emersion/go-ical"
-	"github.com/emersion/go-vcard"
 )
 
 // recordChange is what a later sync learns of the object's write or deletion.
@@ -68,30 +64,32 @@ func (s *server) put(w http.ResponseWriter, r *http.Request, target resource) {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
 		return
 	}
-	if target.home == calendarsHome {
-		// RFC 4791 section 4.1 defines a calendar object: components of one type that share one UID,
-		// beside any time zones, in a calendar without the METHOD of a scheduling message.
-		var calendar *ical.Calendar
-		if calendar, err = ical.NewDecoder(bytes.NewReader(content)).Decode(); err == nil {
-			var name, uid string
-			for _, component := range calendar.Children {
-				if component.Name == ical.CompTimezone {
-					continue
-				}
-				componentUID, _ := component.Props.Text(ical.PropUID)
-				if name == "" {
-					name, uid = component.Name, componentUID
-				}
-				if componentUID == "" || component.Name != name || componentUID != uid {
-					err = errors.New("The components of a calendar object share one type and one UID.")
-				}
+	// RFC 4791 section 4.1 defines a calendar object: components of one type that share one UID,
+	// beside any time zones, in a calendar without the METHOD of a scheduling message.
+	root, err := readComponent(content)
+	if err == nil && target.home == addressBooksHome && root.name != "VCARD" {
+		err = errors.New("An address book object is a VCARD.")
+	}
+	if err == nil && target.home == calendarsHome {
+		var name, uid string
+		for _, child := range root.children {
+			if child.name == "VTIMEZONE" {
+				continue
 			}
-			if name == "" || calendar.Props.Get(ical.PropMethod) != nil {
-				err = errors.New("A calendar object holds a component and leaves METHOD to scheduling messages.")
+			var childUID string
+			if line := child.first("UID"); line != nil {
+				childUID = unescapeText(line.value)
+			}
+			if name == "" {
+				name, uid = child.name, childUID
+			}
+			if childUID == "" || child.name != name || childUID != uid {
+				err = errors.New("The components of a calendar object share one type and one UID.")
 			}
 		}
-	} else {
-		_, err = vcard.NewDecoder(bytes.NewReader(content)).Decode()
+		if root.name != "VCALENDAR" || name == "" || root.first("METHOD") != nil {
+			err = errors.New("A calendar object is a VCALENDAR that holds a component and leaves METHOD to scheduling messages.")
+		}
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

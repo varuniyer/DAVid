@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/emersion/go-ical"
-	"github.com/emersion/go-vcard"
 )
 
 // The supported-report-set property lists the reports of these names.
@@ -98,7 +97,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 			}
 			matched := true
 			if target.home == addressBooksHome && filter != nil {
-				card, err := vcard.NewDecoder(bytes.NewReader(loaded.content)).Decode()
+				card, err := readComponent(loaded.content)
 				if err != nil {
 					log.Printf("%s: %v", path, err)
 					continue
@@ -109,8 +108,8 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 						continue
 					}
 					var candidates []candidate
-					for _, field := range card[strings.ToUpper(propFilter.Attributes["name"])] {
-						candidates = append(candidates, candidate{value: field.Value, parameters: field.Params})
+					for _, line := range card.all(strings.ToUpper(propFilter.Attributes["name"])) {
+						candidates = append(candidates, candidate{value: unescapeText(line.value), parameters: line.parameters})
 					}
 					total++
 					if propertyMatches(propFilter, candidates, propFilter.Attributes["test"] == "allof", ranges) {

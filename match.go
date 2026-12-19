@@ -141,7 +141,7 @@ func passes(requiresAll bool, passed, total int) bool {
 }
 
 // componentMatches applies a comp-filter element's tests to a component of the name it selects.
-func componentMatches(filter *element, component *ical.Component, ranges map[*element]timeRange) (bool, error) {
+func componentMatches(filter *element, subject *ical.Component, ranges map[*element]timeRange) (bool, error) {
 	for _, test := range filter.Children {
 		matched := true
 		switch test.Name.Local {
@@ -150,7 +150,7 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 			queried := ranges[test]
 			times := map[string]time.Time{}
 			for _, name := range []string{ical.PropDateTimeStart, ical.PropDateTimeEnd, ical.PropDue, ical.PropCompleted, ical.PropCreated} {
-				if property := component.Props.Get(name); property != nil {
+				if property := subject.Props.Get(name); property != nil {
 					at, err := property.DateTime(time.UTC)
 					if err != nil {
 						return false, err
@@ -166,10 +166,10 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 			case hasStart:
 				// Without DTEND, DUE, or DURATION, a date lasts its day and a date-time is an instant.
 				end := start
-				if component.Props.Get(ical.PropDateTimeStart).ValueType() == ical.ValueDate {
+				if subject.Props.Get(ical.PropDateTimeStart).ValueType() == ical.ValueDate {
 					end = start.Add(24 * time.Hour)
 				}
-				if property := component.Props.Get(ical.PropDuration); property != nil {
+				if property := subject.Props.Get(ical.PropDuration); property != nil {
 					duration, err := property.Duration()
 					if err != nil {
 						return false, err
@@ -182,7 +182,7 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 				if stated, hasEnd := times[ical.PropDateTimeEnd]; hasEnd {
 					end = stated
 				}
-				recurrence, err := component.RecurrenceSet(time.UTC)
+				recurrence, err := subject.RecurrenceSet(time.UTC)
 				if err != nil {
 					return false, err
 				}
@@ -194,7 +194,7 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 						matched = queried.overlaps(occurrence, occurrence.Add(end.Sub(start)))
 					}
 				}
-			case component.Name != ical.CompToDo:
+			case subject.Name != ical.CompToDo:
 				matched = false
 			// The remaining cases are RFC 4791 section 9.9's rows for a VTODO that has no DTSTART,
 			// of which a VTODO with none of the three times matches every range.
@@ -210,7 +210,7 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 			}
 		case "prop-filter":
 			var candidates []candidate
-			properties := component.Props.Values(strings.ToUpper(test.Attributes["name"]))
+			properties := subject.Props.Values(strings.ToUpper(test.Attributes["name"]))
 			for index := range properties {
 				tested := candidate{value: properties[index].Value, parameters: properties[index].Params}
 				if at, err := properties[index].DateTime(time.UTC); err == nil {
@@ -224,7 +224,7 @@ func componentMatches(filter *element, component *ical.Component, ranges map[*el
 			// when the component has no child of that name.
 			isAbsent := test.child("is-not-defined") != nil
 			matched = isAbsent
-			for _, child := range component.Children {
+			for _, child := range subject.Children {
 				if child.Name == strings.ToUpper(test.Attributes["name"]) {
 					passed, err := componentMatches(test, child, ranges)
 					if err != nil {

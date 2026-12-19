@@ -1,0 +1,160 @@
+package main
+
+import (
+	"bytes"
+	"math/rand"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/emersion/go-ical"
+	"github.com/emersion/go-vcard"
+)
+
+// generatedObject returns a calendar or a card whose lines have random names, groups, parameters,
+// quoted parameter values, escapes, folds, and line ends. A quoted value holds a comma or stands in a
+// list only in a calendar, because go-vcard splits the first and skips the second, both of which RFC 6350 allows.
+func generatedObject(random *rand.Rand, isCard bool) string {
+	pick := func(choices ...string) string { return choices[random.Intn(len(choices))] }
+	line := func() string {
+		text := pick("SUMMARY", "summary", "X-Custom", "NOTE", "TEL", "DESCRIPTION", "ATTENDEE", "CATEGORIES")
+		if isCard && random.Intn(4) == 0 {
+			text = "item" + pick("1", "2") + "." + text
+		}
+		for count := random.Intn(3); count > 0; count-- {
+			text += ";" + pick("TYPE", "type", "CN", "X-PARAM", "LANGUAGE") + "="
+			listed := 1 + random.Intn(2)
+			for values := listed; values > 0; values-- {
+				if random.Intn(2) == 0 && (!isCard || listed == 1) {
+					text += `"` + pick("a:b", "c;d", "mailto:é@example.org", "") + pick("", " x") + `"`
+					if !isCard && random.Intn(2) == 0 {
+						text = text[:len(text)-1] + `,y"`
+					}
+				} else {
+					text += pick("home", "WORK", "é", "x-y", "")
+				}
+				if values > 1 {
+					text += ","
+				}
+			}
+		}
+		text += ":"
+		for count := random.Intn(6); count > 0; count-- {
+			text += pick("word", " ", `\,`, `\n`, `\\`, ":", ";", "=", `"`, "é", ",", "a long run of plain text ")
+		}
+		folded := text[:1]
+		for _, character := range text[1:] {
+			if random.Intn(40) == 0 {
+				folded += "\r\n" + pick(" ", "\t")
+			}
+			folded += string(character)
+		}
+		return folded
+	}
+	var lines []string
+	var fill func(name string, depth int)
+	fill = func(name string, depth int) {
+		lines = append(lines, pick("BEGIN:", "begin:")+name)
+		for count := random.Intn(5); count > 0; count-- {
+			lines = append(lines, line())
+		}
+		for count := random.Intn(3); !isCard && depth < 2 && count > 0; count-- {
+			fill(pick("VEVENT", "VTODO", "VALARM", "vtimezone"), depth+1)
+			lines = append(lines, line())
+		}
+		lines = append(lines, "END:"+name)
+	}
+	if isCard {
+		fill("VCARD", 0)
+	} else {
+		fill("VCALENDAR", 0)
+	}
+	return strings.Join(lines, pick("\r\n", "\n")) + pick("\r\n", "\n", "")
+}
+
+// sameAsGoICal reports whether go-ical's component holds the same lines, in the same order for each name.
+func sameAsGoICal(read *component, theirs *ical.Component) bool {
+	total := 0
+	for name, theirLines := range theirs.Props {
+		ours := read.all(name)
+		total += len(ours)
+		if len(ours) != len(theirLines) {
+			return false
+		}
+		for index, theirLine := range theirLines {
+			if ours[index].value != theirLine.Value || !reflect.DeepEqual(ours[index].parameters, map[string][]string(theirLine.Params)) {
+				return false
+			}
+		}
+	}
+	if read.name != theirs.Name || total != len(read.lines) || len(read.children) != len(theirs.Children) {
+		return false
+	}
+	for index, child := range theirs.Children {
+		if !sameAsGoICal(read.children[index], child) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestReaderAgreesWithGoICalAndGoVCard(t *testing.T) {
+	random := rand.New(rand.NewSource(1))
+	calendars := []string{
+		"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//david//test//EN\r\nBEGIN:VEVENT\r\nUID:local\r\nDTSTAMP:20260105T090000Z\r\nDTSTART;TZID=Europe/Berlin:20260105T090000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE\r\nSUMMARY:from the client\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+	}
+	cards := []string{
+		"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card-1\r\nFN:Person 1\r\nN:Person;1;;;\r\nitem1.EMAIL;TYPE=\"work\":one@example.org\r\nEND:VCARD\r\n",
+	}
+	for count := 0; count < 2000; count++ {
+		calendars = append(calendars, generatedObject(random, false))
+		cards = append(cards, generatedObject(random, true))
+	}
+	for _, content := range calendars {
+		read, err := readComponent([]byte(content))
+		theirs, theirError := ical.NewDecoder(strings.NewReader(content)).Decode()
+		if err != nil || theirError != nil || !sameAsGoICal(read, theirs.Component) {
+			t.Fatalf("the readers differ on %q: %v, %v", content, err, theirError)
+		}
+	}
+	for _, content := range cards {
+		read, err := readComponent([]byte(content))
+		theirs, theirError := vcard.NewDecoder(bytes.NewReader([]byte(content))).Decode()
+		if err != nil || theirError != nil {
+			t.Fatalf("the readers differ on %q: %v, %v", content, err, theirError)
+		}
+		total := 0
+		for name, fields := range theirs {
+			ours := read.all(name)
+			total += len(ours)
+			for index, field := range fields {
+				if len(ours) != len(fields) || unescapeText(ours[index].value) != field.Value ||
+					(len(field.Params)+len(ours[index].parameters) > 0 && !reflect.DeepEqual(ours[index].parameters, map[string][]string(field.Params))) {
+					t.Fatalf("the readers differ on the %s lines of %q", name, content)
+				}
+			}
+		}
+		if total != len(read.lines) {
+			t.Fatalf("the readers differ on the number of lines of %q", content)
+		}
+	}
+}
+
+func TestReaderRefusesMalformedContent(t *testing.T) {
+	for _, content := range []string{
+		"",
+		"SUMMARY:before the component\r\nBEGIN:VCARD\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nFN:Ada\r\n",
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VCALENDAR\r\nEND:VEVENT\r\n",
+		"BEGIN:VCARD\r\nEND:VCARD\r\nBEGIN:VCARD\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nno colon\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nTEL;TYPE:1\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nTEL;TYPE=\"home:1\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nTEL;TYPE=\"home\"x:1\r\nEND:VCARD\r\n",
+		"BEGIN:VCARD\r\nTEL;TYPE=home\r\nEND:VCARD\r\n",
+	} {
+		if read, err := readComponent([]byte(content)); err == nil {
+			t.Errorf("the reader took %q as %v", content, read)
+		}
+	}
+}
