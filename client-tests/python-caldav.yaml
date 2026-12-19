@@ -1,0 +1,25 @@
+# The server entry that client-tests/python-caldav.sh gives the test suite of python-caldav. Each
+# feature below is one that david leaves out, and the suite skips or adapts the tests that need it.
+test-servers:
+  david:
+    type: external
+    enabled: true
+    url: http://127.0.0.1:5234/
+    username: tester
+    password: client-test-password
+    features:
+      # david serves one user and sends no invitations (RFC 6638).
+      scheduling:
+        support: unsupported
+      # david answers 403 to a free-busy-query report.
+      freebusy-query:
+        support: ungraceful
+      # david answers 403 to a principal-property-search report, since its one principal is at /principal/.
+      principal-search:
+        support: ungraceful
+      # A time range inside a VALARM filter matches nothing.
+      search.time-range.alarm:
+        support: unsupported
+      # A report gets each object's whole data, so the client expands the recurrences.
+      search.recurrences.expanded:
+        support: unsupported

@@ -34,8 +34,9 @@ jobs:
           echo "$outside"
           test -z "$outside"
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - run: sudo apt-get install --yes --no-install-recommends vdirsyncer
+      - run: sudo apt-get install --yes --no-install-recommends vdirsyncer python3-venv
       - run: go build -o david . && client-tests/vdirsyncer.sh ./david
+      - run: client-tests/python-caldav.sh ./david
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: varuniyer/confined
