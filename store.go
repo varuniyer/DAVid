@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -50,6 +52,25 @@ func writeFile(path string, content []byte) error {
 		return err
 	}
 	return os.Rename(temporary, path)
+}
+
+// memberPaths lists the URL paths of a home's collections or a collection's objects, in ReadDir's
+// sorted order.
+func (s *server) memberPaths(target resource) ([]string, error) {
+	entries, err := os.ReadDir(s.location(target))
+	if errors.Is(err, fs.ErrNotExist) && target.level == homeLevel {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		if !isHidden(entry.Name()) && entry.IsDir() == (target.level == homeLevel) {
+			paths = append(paths, target.path+entry.Name())
+		}
+	}
+	return paths, nil
 }
 
 // A loadedResource is a resource with what its properties read: a collection's state or an object's content.

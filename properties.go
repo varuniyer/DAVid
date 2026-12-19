@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 )
 
@@ -140,10 +139,15 @@ var properties = []property{
 		return versions
 	})},
 	{name: davName("supported-report-set"), value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+		reports := []xml.Name{carddavName(addressBookQueryReport), carddavName(addressBookMultigetReport)}
 		if loaded.home == calendarsHome {
-			return &element{Children: []*element{dav("supported-report", dav("report", named(caldavName(calendarMultigetReport))))}}
+			reports = []xml.Name{caldavName(calendarQueryReport), caldavName(calendarMultigetReport)}
 		}
-		return &element{Children: []*element{dav("supported-report", dav("report", named(carddavName(addressBookMultigetReport))))}}
+		supported := &element{}
+		for _, report := range reports {
+			supported.Children = append(supported.Children, dav("supported-report", dav("report", named(report))))
+		}
+		return supported
 	})},
 	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: strconv.Itoa(loaded.state.ChangeCount)}
@@ -227,16 +231,12 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 	if r.Header.Get("Depth") != "0" && target.level == rootLevel {
 		paths = append(paths, principalPath, directoryPath(calendarsHome), directoryPath(addressBooksHome))
 	} else if r.Header.Get("Depth") != "0" && (target.level == homeLevel || target.level == collectionLevel) {
-		entries, err := os.ReadDir(s.location(target))
-		if err != nil && !(errors.Is(err, fs.ErrNotExist) && target.level == homeLevel) {
+		members, err := s.memberPaths(target)
+		if err != nil {
 			fail(w, err)
 			return
 		}
-		for _, entry := range entries {
-			if !isHidden(entry.Name()) && entry.IsDir() == (target.level == homeLevel) {
-				paths = append(paths, target.path+entry.Name())
-			}
-		}
+		paths = append(paths, members...)
 	}
 	var responses []*element
 	for index, path := range paths {

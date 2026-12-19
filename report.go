@@ -1,20 +1,27 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/emersion/go-ical"
+	"github.com/emersion/go-vcard"
 )
 
 // The supported-report-set property lists the reports of these names.
 const (
 	calendarMultigetReport    = "calendar-multiget"
 	addressBookMultigetReport = "addressbook-multiget"
+	calendarQueryReport       = "calendar-query"
+	addressBookQueryReport    = "addressbook-query"
 )
 
-func (s *server) report(w http.ResponseWriter, r *http.Request, _ resource) {
+func (s *server) report(w http.ResponseWriter, r *http.Request, target resource) {
 	body, err := parseXML(r.Body)
 	if err != nil || body == nil {
 		http.Error(w, "REPORT takes an XML body.", http.StatusBadRequest)
@@ -50,8 +57,61 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, _ resource) {
 			}
 			responses = append(responses, s.response(loaded, body.child("prop")))
 		}
+	case calendarQueryReport, addressBookQueryReport:
+		if target.level != collectionLevel {
+			http.Error(w, "A query takes a collection.", http.StatusForbidden)
+			return
+		}
+		paths, err := s.memberPaths(target)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		// A query without a filter, or with a filter that holds no test, takes every object.
+		filter := body.child("filter")
+		for _, path := range paths {
+			object, _ := resolve(path)
+			loaded, err := s.load(object)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			matched := true
+			if target.home == addressBooksHome && filter != nil {
+				card, err := vcard.NewDecoder(bytes.NewReader(loaded.content)).Decode()
+				if err != nil {
+					log.Printf("%s: %v", path, err)
+					continue
+				}
+				passed, total := 0, 0
+				for _, propFilter := range filter.Children {
+					if propFilter.Name.Local != "prop-filter" {
+						continue
+					}
+					var candidates []candidate
+					for _, field := range card[strings.ToUpper(propFilter.Attributes["name"])] {
+						candidates = append(candidates, candidate{field.Value, field.Params})
+					}
+					total++
+					if propertyMatches(propFilter, candidates, propFilter.Attributes["test"] == "allof") {
+						passed++
+					}
+				}
+				matched = passes(filter.Attributes["test"] == "allof", passed, total)
+			} else if root := filter.child("comp-filter"); target.home == calendarsHome && root != nil {
+				calendar, err := ical.NewDecoder(bytes.NewReader(loaded.content)).Decode()
+				if err != nil {
+					log.Printf("%s: %v", path, err)
+					continue
+				}
+				matched = componentMatches(root, calendar.Component)
+			}
+			if matched {
+				responses = append(responses, s.response(loaded, body.child("prop")))
+			}
+		}
 	default:
-		http.Error(w, "The server answers the multiget reports.", http.StatusForbidden)
+		http.Error(w, "The server answers the query and multiget reports.", http.StatusForbidden)
 		return
 	}
 	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))

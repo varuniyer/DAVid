@@ -72,6 +72,77 @@ func todo(uid, lines string) string {
 		"\r\nDTSTAMP:20260101T000000Z\r\n" + lines + "END:VTODO\r\nEND:VCALENDAR\r\n"
 }
 
+// report sends a REPORT and returns the paths its multistatus names, in order.
+func report(t *testing.T, url, body string) []string {
+	request, err := http.NewRequest("REPORT", url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.SetBasicAuth("tester", testPassword)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	answer, err := parseXML(response.Body)
+	if err != nil || response.StatusCode != http.StatusMultiStatus {
+		t.Fatalf("REPORT answered %d, %v", response.StatusCode, err)
+	}
+	var paths []string
+	for _, child := range answer.Children {
+		if child.Name.Local == "response" {
+			paths = append(paths, child.child("href").Text)
+		}
+	}
+	return paths
+}
+
+func TestQueries(t *testing.T) {
+	url, _ := start(t)
+	for _, stored := range [][2]string{
+		{"/calendars/tasks/", ""},
+		{"/calendars/tasks/due.ics", todo("due", "SUMMARY:Pay Rent\r\nDUE:20260310T170000Z\r\n")},
+		{"/calendars/tasks/open.ics", todo("open", "SUMMARY:someday\r\n")},
+		{"/addressbooks/people/", ""},
+		{"/addressbooks/people/ada.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:ada\r\nFN:Ada Lovelace\r\nEMAIL;TYPE=work:ada@example.org\r\nEMAIL;TYPE=home:countess@example.net\r\nEND:VCARD\r\n"},
+		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nEND:VCARD\r\n"},
+	} {
+		path, body, method := stored[0], stored[1], "PUT"
+		if body == "" {
+			method = "MKCOL"
+		}
+		if code := send(t, method, url+path, body); code != http.StatusCreated {
+			t.Fatalf("%s %s answered %d", method, path, code)
+		}
+	}
+	tasks := func(filter string) string {
+		return strings.Join(report(t, url+"/calendars/tasks/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
+			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO">`+filter+`</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`), " ")
+	}
+	people := func(filter string) string {
+		return strings.Join(report(t, url+"/addressbooks/people/", `<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>`+filter+`</C:addressbook-query>`), " ")
+	}
+	const due, open = "/calendars/tasks/due.ics", "/calendars/tasks/open.ics"
+	const ada, alan = "/addressbooks/people/ada.vcf", "/addressbooks/people/alan.vcf"
+	for _, query := range []struct{ name, got, want string }{
+		{"no task test", tasks(``), due + " " + open},
+		{"text in another case", tasks(`<C:prop-filter name="SUMMARY"><C:text-match>pay rent</C:text-match></C:prop-filter>`), due},
+		{"text under i;octet", tasks(`<C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">pay rent</C:text-match></C:prop-filter>`), ""},
+		{"a property that is absent", tasks(`<C:prop-filter name="DUE"><C:is-not-defined/></C:prop-filter>`), open},
+		{"a component that is absent", tasks(`<C:comp-filter name="VALARM"><C:is-not-defined/></C:comp-filter>`), due + " " + open},
+		{"no contact filter", people(``), ada + " " + alan},
+		{"an empty contact filter", people(`<C:filter/>`), ada + " " + alan},
+		{"the second EMAIL field", people(`<C:filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">EXAMPLE.NET</C:text-match></C:prop-filter></C:filter>`), ada},
+		{"a parameter of a field", people(`<C:filter><C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>home</C:text-match></C:param-filter></C:prop-filter></C:filter>`), ada},
+		{"both filters under allof", people(`<C:filter test="allof"><C:prop-filter name="FN"><C:text-match>a</C:text-match></C:prop-filter><C:prop-filter name="EMAIL"><C:is-not-defined/></C:prop-filter></C:filter>`), alan},
+		{"a negated match", people(`<C:filter><C:prop-filter name="FN"><C:text-match negate-condition="yes">turing</C:text-match></C:prop-filter></C:filter>`), ada},
+	} {
+		if query.got != query.want {
+			t.Errorf("%s found %q, not %q", query.name, query.got, query.want)
+		}
+	}
+}
+
 func TestCalendar(t *testing.T) {
 	url, httpClient := start(t)
 	client, err := caldav.NewClient(httpClient, url)
@@ -176,6 +247,13 @@ func TestAddressBook(t *testing.T) {
 	if err != nil || len(fetched) != 2 || fetched[0].Card.Value(vcard.FieldFormattedName) != "Alan Turing" {
 		t.Fatalf("multiget %+v, %v", fetched, err)
 	}
+	found, err := client.QueryAddressBook(ctx, "/addressbooks/people/", &carddav.AddressBookQuery{
+		DataRequest: carddav.AddressDataRequest{AllProp: true},
+		PropFilters: []carddav.PropFilter{{Name: vcard.FieldFormattedName, TextMatches: []carddav.TextMatch{{Text: "Turing"}}}},
+	})
+	if err != nil || len(found) != 1 || found[0].Path != "/addressbooks/people/Alan.vcf" {
+		t.Fatalf("query %+v, %v", found, err)
+	}
 	ada, err := client.GetAddressObject(ctx, "/addressbooks/people/Ada.vcf")
 	if err != nil || ada.Card.Value(vcard.FieldFormattedName) != "Ada Lovelace" {
 		t.Fatalf("GET of a contact %+v, %v", ada, err)
@@ -207,6 +285,7 @@ func TestRefusals(t *testing.T) {
 		{"GET", "/addressbooks/people/absent.vcf", "", http.StatusNotFound},
 		{"REPORT", "/addressbooks/people/", "", http.StatusBadRequest},
 		{"REPORT", "/addressbooks/people/", `<D:expand-property xmlns:D="DAV:"/>`, http.StatusForbidden},
+		{"REPORT", "/addressbooks/", `<C:addressbook-query xmlns:C="urn:ietf:params:xml:ns:carddav"/>`, http.StatusForbidden},
 		{"PROPPATCH", "/addressbooks/absent/", "", http.StatusForbidden},
 		{"DELETE", "/addressbooks/absent/", "", http.StatusNotFound},
 		{"DELETE", "/addressbooks/", "", http.StatusForbidden},

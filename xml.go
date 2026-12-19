@@ -77,7 +77,10 @@ func parseXML(reader io.Reader) (*element, error) {
 		}
 		switch token := token.(type) {
 		case xml.StartElement:
-			started := &element{Name: token.Name}
+			started := &element{Name: token.Name, Attributes: map[string]string{}}
+			for _, attribute := range token.Attr {
+				started.Attributes[attribute.Name.Local] = attribute.Value
+			}
 			if len(open) == 0 {
 				root = started
 			} else {
