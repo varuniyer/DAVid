@@ -37,8 +37,10 @@ jobs:
           repository: varuniyer/confined
           path: confined
           persist-credentials: false
+      # go-operations takes the standard library's language version from the go command that PATH names first.
       - name: Compare the system calls that david reaches with the lists in system-calls/.
         run: |
+          PATH=$(go env GOROOT)/bin:$PATH
           go build -C confined/generator -o "$RUNNER_TEMP" ./go-operations
           for architecture in arm64 amd64; do
             GOARCH=$architecture "$RUNNER_TEMP/go-operations" . > "$RUNNER_TEMP/$architecture"
