@@ -1,20 +1,25 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
 
-// A collectionState is a collection's properties, each of which is nil until a client sets it.
+// A collectionState is a collection's properties, each of which is nil until a client sets it, and
+// ChangeCount, which counts the writes and deletions of the collection's objects.
 type collectionState struct {
 	DisplayName *string
 	Description *string
 	Color       *string
+	ChangeCount int
 }
 
 func (s *server) location(target resource) string {
-	return filepath.Join(s.data, target.home, target.collection)
+	return filepath.Join(s.data, target.home, target.collection, target.object)
 }
 
 func (s *server) statePath(collection resource) string {
@@ -30,21 +35,52 @@ func (s *server) loadState(target resource) (collectionState, error) {
 	return state, json.Unmarshal(content, &state)
 }
 
-// saveState replaces the file through a rename, so a reader sees the old state or the new.
 func (s *server) saveState(target resource, state collectionState) error {
 	content, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	temporary := s.statePath(target) + ".new"
+	return writeFile(s.statePath(target), content)
+}
+
+// writeFile replaces the file through a rename, so a reader sees the old content or the new.
+func writeFile(path string, content []byte) error {
+	temporary := path + ".new"
 	if err := os.WriteFile(temporary, content, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(temporary, s.statePath(target))
+	return os.Rename(temporary, path)
 }
 
-// A loadedResource is a resource with what its properties read, which is a collection's state.
+// A loadedResource is a resource with what its properties read: a collection's state or an object's content.
 type loadedResource struct {
 	resource
-	state collectionState
+	state    collectionState
+	content  []byte
+	modified time.Time
+}
+
+// load reports fs.ErrNotExist for a missing collection or object.
+func (s *server) load(target resource) (loadedResource, error) {
+	loaded := loadedResource{resource: target}
+	if target.level < collectionLevel {
+		return loaded, nil
+	}
+	if target.level == collectionLevel {
+		state, err := s.loadState(target)
+		loaded.state = state
+		return loaded, err
+	}
+	information, err := os.Stat(s.location(target))
+	if err != nil {
+		return loaded, err
+	}
+	loaded.modified = information.ModTime()
+	loaded.content, err = os.ReadFile(s.location(target))
+	return loaded, err
+}
+
+func entityTag(content []byte) string {
+	sum := sha256.Sum256(content)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }

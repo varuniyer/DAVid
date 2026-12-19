@@ -15,14 +15,15 @@ const (
 	principalLevel
 	homeLevel
 	collectionLevel
+	objectLevel
 )
 
-// A resource is what a URL path names. It holds the names down to its level, and its path ends
-// with a slash.
+// A resource is what a URL path names. It holds the names down to its level, and the path of every
+// level above an object ends with a slash.
 type resource struct {
-	path             string
-	level            level
-	home, collection string
+	path                     string
+	level                    level
+	home, collection, object string
 }
 
 const principalPath = "/principal/"
@@ -30,6 +31,10 @@ const principalPath = "/principal/"
 // directoryPath is the URL path of the root, a home, or a collection, from the names down to it.
 func directoryPath(names ...string) string {
 	return "/" + strings.Join(append(names, ""), "/")
+}
+
+func (r resource) collectionOf() resource {
+	return resource{path: directoryPath(r.home, r.collection), level: collectionLevel, home: r.home, collection: r.collection}
 }
 
 func isHidden(name string) bool {
@@ -51,12 +56,16 @@ func resolve(urlPath string) (resource, bool) {
 	case found.path == principalPath:
 		found.level = principalLevel
 		return found, true
-	case len(segments) > 2 || (segments[0] != calendarsHome && segments[0] != addressBooksHome):
+	case len(segments) > 3 || (segments[0] != calendarsHome && segments[0] != addressBooksHome):
 		return resource{}, false
 	}
 	found.home = segments[0]
 	if len(segments) > 1 {
 		found.level, found.collection = collectionLevel, segments[1]
+	}
+	if len(segments) > 2 {
+		found.level, found.object = objectLevel, segments[2]
+		found.path = strings.TrimSuffix(found.path, "/")
 	}
 	return found, true
 }

@@ -17,10 +17,13 @@ var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, reso
 	"PROPPATCH":       (*server).proppatch,
 	"MKCOL":           (*server).makeCollection,
 	"MKCALENDAR":      (*server).makeCollection,
+	http.MethodGet:    (*server).get,
+	http.MethodHead:   (*server).get,
+	http.MethodPut:    (*server).put,
 	http.MethodDelete: (*server).delete,
 }
 
-// fail answers 404 for a missing collection and 500 for any other error.
+// fail answers 404 for a missing collection or object and 500 for any other error.
 func fail(w http.ResponseWriter, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		http.Error(w, "The path names a resource that is absent.", http.StatusNotFound)

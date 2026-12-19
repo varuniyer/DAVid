@@ -61,16 +61,20 @@ func description(_ *server, loaded loadedResource) *element {
 func setDescription(state *collectionState, text *string) { state.Description = text }
 
 // A property's value returns the content of its element, or nil for a resource without the
-// property. A property that a client can write has a set, which takes nil for a removal.
+// property. A property that a client can write has a set, which takes nil for a removal, and a GET
+// sends an object's property that has a header.
 type property struct {
-	name  xml.Name
-	value func(*server, loadedResource) *element
-	set   func(*collectionState, *string)
+	name   xml.Name
+	value  func(*server, loadedResource) *element
+	set    func(*collectionState, *string)
+	header string
 }
 
 var properties = []property{
 	{name: davName("resourcetype"), value: func(_ *server, loaded loadedResource) *element {
 		switch {
+		case loaded.level == objectLevel:
+			return &element{}
 		case loaded.level == principalLevel:
 			return &element{Children: []*element{dav("collection"), dav("principal")}}
 		case loaded.level == collectionLevel && loaded.home == calendarsHome:
@@ -124,6 +128,24 @@ var properties = []property{
 		}
 		return versions
 	})},
+	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+		return &element{Text: strconv.Itoa(loaded.state.ChangeCount)}
+	})},
+	{name: davName("getetag"), header: "ETag", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+		return &element{Text: entityTag(loaded.content)}
+	})},
+	{name: davName("getcontenttype"), header: "Content-Type", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+		if loaded.home == calendarsHome {
+			return &element{Text: "text/calendar; charset=utf-8"}
+		}
+		return &element{Text: "text/vcard; charset=utf-8"}
+	})},
+	{name: davName("getcontentlength"), value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+		return &element{Text: strconv.Itoa(len(loaded.content))}
+	})},
+	{name: davName("getlastmodified"), header: "Last-Modified", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+		return &element{Text: loaded.modified.UTC().Format(http.TimeFormat)}
+	})},
 }
 
 func knownProperty(name xml.Name) *property {
@@ -141,19 +163,20 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// With a Depth other than 0, the root lists the principal and the homes, and a home lists its collections.
+	// With a Depth other than 0, the root lists the principal and the homes, a home lists its
+	// collections, and a collection lists its objects.
 	paths := []string{target.path}
 	if r.Header.Get("Depth") != "0" && target.level == rootLevel {
 		paths = append(paths, principalPath, directoryPath(calendarsHome), directoryPath(addressBooksHome))
-	} else if r.Header.Get("Depth") != "0" && target.level == homeLevel {
+	} else if r.Header.Get("Depth") != "0" && (target.level == homeLevel || target.level == collectionLevel) {
 		entries, err := os.ReadDir(s.location(target))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err != nil && !(errors.Is(err, fs.ErrNotExist) && target.level == homeLevel) {
 			fail(w, err)
 			return
 		}
 		for _, entry := range entries {
-			if !isHidden(entry.Name()) && entry.IsDir() {
-				paths = append(paths, directoryPath(target.home, entry.Name()))
+			if !isHidden(entry.Name()) && entry.IsDir() == (target.level == homeLevel) {
+				paths = append(paths, target.path+entry.Name())
 			}
 		}
 	}
@@ -172,18 +195,14 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 	var responses []*element
 	for index, path := range paths {
 		member, _ := resolve(path)
-		loaded := loadedResource{resource: member}
-		if member.level == collectionLevel {
-			state, err := s.loadState(member)
-			// A directory is a collection once it holds a state file.
-			if errors.Is(err, fs.ErrNotExist) && index > 0 {
-				continue
-			}
-			if err != nil {
-				fail(w, err)
-				return
-			}
-			loaded.state = state
+		loaded, err := s.load(member)
+		// A directory is a collection once it holds a state file.
+		if errors.Is(err, fs.ErrNotExist) && index > 0 {
+			continue
+		}
+		if err != nil {
+			fail(w, err)
+			return
 		}
 		// A resource answers with the properties it has under 200 and, of the named ones, the rest under 404.
 		found, missing := dav("prop"), dav("prop")

@@ -12,11 +12,12 @@ const (
 	davNamespace     = "DAV:"
 	caldavNamespace  = "urn:ietf:params:xml:ns:caldav"
 	carddavNamespace = "urn:ietf:params:xml:ns:carddav"
+	serverNamespace  = "http://calendarserver.org/ns/"
 	appleNamespace   = "http://apple.com/ns/ical/"
 )
 
 // A response declares these prefixes on its root element.
-var prefixes = map[string]string{davNamespace: "D", caldavNamespace: "C", carddavNamespace: "CR", appleNamespace: "A"}
+var prefixes = map[string]string{davNamespace: "D", caldavNamespace: "C", carddavNamespace: "CR", serverNamespace: "CS", appleNamespace: "A"}
 
 type element struct {
 	Name       xml.Name

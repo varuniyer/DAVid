@@ -85,18 +85,38 @@ func (s *server) makeCollection(w http.ResponseWriter, r *http.Request, target r
 	w.WriteHeader(http.StatusCreated)
 }
 
-func (s *server) delete(w http.ResponseWriter, _ *http.Request, target resource) {
-	if target.level != collectionLevel {
-		http.Error(w, "DELETE takes a collection.", http.StatusForbidden)
+func (s *server) delete(w http.ResponseWriter, r *http.Request, target resource) {
+	switch {
+	case target.level < collectionLevel:
+		http.Error(w, "DELETE takes a collection or an object.", http.StatusForbidden)
 		return
-	}
-	if _, err := s.loadState(target); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := os.RemoveAll(s.location(target)); err != nil {
-		fail(w, err)
-		return
+	case target.level == collectionLevel:
+		if _, err := s.loadState(target); err != nil {
+			fail(w, err)
+			return
+		}
+		if err := os.RemoveAll(s.location(target)); err != nil {
+			fail(w, err)
+			return
+		}
+	default:
+		stored, err := os.ReadFile(s.location(target))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		storedTag := entityTag(stored)
+		if !meetsConditions(w, r, &storedTag) {
+			return
+		}
+		if err := os.Remove(s.location(target)); err != nil {
+			fail(w, err)
+			return
+		}
+		if err := s.recordChange(target); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
