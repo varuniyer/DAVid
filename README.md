@@ -25,6 +25,27 @@ david serves plain HTTP on `127.0.0.1:5232`, which `-listen` changes, and checks
 
 Each event, task, or contact is one file in its collection's directory under the data directory, named by the last segment of the path that the client's PUT names. Each collection also holds `.david.json`, which records its name, description, color, and the change history that `sync-collection` reads. david replaces a file through a rename.
 
+## Builds and releases
+
+Each run of the GitHub workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main` and once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
+
+```
+go get -u -t ./...
+go mod tidy
+CGO_ENABLED=0 go build -trimpath -buildvcs=false
+```
+
+A release holds a static binary for Linux on arm64 and on amd64, the go.mod and go.sum that its build resolved, and a build provenance attestation for all four files. A checkout of the release's tag with those two files in place of its own builds the same binaries under the build command above, with `GOOS=linux`, `GOARCH` set to the architecture, and `GOTOOLCHAIN` set to go.mod's toolchain.
+
+`system-calls/arm64` and `system-calls/amd64` list the system calls that david's code reaches on each architecture, as the `go-operations` command of [confined](https://github.com/varuniyer/confined) prints them. The workflow prints both lists again after it updates the modules and fails with the difference when one has changed. A module update that makes david reach a new system call therefore waits for a commit that changes the list, and its diff shows which calls arrived. With a checkout of confined beside david's, these commands write the lists:
+
+```
+(cd ../confined/generator && go install ./go-operations)
+for architecture in arm64 amd64; do
+    CGO_ENABLED=0 GOARCH=$architecture "$(go env GOPATH)/bin/go-operations" . > system-calls/$architecture
+done
+```
+
 ## Tests
 
 `go test` drives the server with the CalDAV and CardDAV clients of [go-webdav](https://github.com/emersion/go-webdav). `client-tests/vdirsyncer.sh` syncs a directory with the server in both directions through [vdirsyncer](https://github.com/pimutils/vdirsyncer).
