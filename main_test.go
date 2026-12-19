@@ -13,18 +13,21 @@ import (
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
 	"github.com/emersion/go-webdav/carddav"
-	"golang.org/x/crypto/bcrypt"
 )
 
 const testPassword = "correct horse"
 
 // start serves an empty data directory and returns the server's URL with an authenticated HTTP client.
 func start(t *testing.T) (string, webdav.HTTPClient) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
+	hash, err := hashPassword(testPassword, 1, []byte("salt of the test"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	listening := httptest.NewServer(&server{data: t.TempDir(), user: "tester", passwordHash: hash})
+	check, err := readPasswordHash(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listening := httptest.NewServer(&server{data: t.TempDir(), user: "tester", passwordCheck: check})
 	t.Cleanup(listening.Close)
 	return listening.URL, webdav.HTTPClientWithBasicAuth(http.DefaultClient, "tester", testPassword)
 }

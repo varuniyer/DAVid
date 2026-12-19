@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, resource){
@@ -39,7 +37,7 @@ func fail(w http.ResponseWriter, err error) {
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	user, password, hasCredentials := r.BasicAuth()
 	if !hasCredentials || subtle.ConstantTimeCompare([]byte(user), []byte(s.user)) != 1 ||
-		bcrypt.CompareHashAndPassword(s.passwordHash, []byte(password)) != nil {
+		!s.passwordCheck.accepts(password) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="david", charset="UTF-8"`)
 		http.Error(w, "The request needs the user's name and password.", http.StatusUnauthorized)
 		return

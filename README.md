@@ -12,7 +12,7 @@ david is a CalDAV and CardDAV server for one user, written in Go. The name stand
 
 ## Running it
 
-`david hash` reads a password from standard input and prints its bcrypt hash, so the password stays out of every command line.
+`david hash` reads a password from standard input and prints its PBKDF2-HMAC-SHA-256 hash with a new salt and 600,000 iterations, so the password stays out of every command line.
 
 ```
 david hash > password-hash
