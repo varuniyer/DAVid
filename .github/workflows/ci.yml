@@ -16,6 +16,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # GOTOOLCHAIN makes every later step run the Go release that go.mod names, whichever Go the runner holds.
+      - &take-newest-modules
+        run: |
+          toolchain=$(sed -n 's/^toolchain //p' go.mod)
+          echo "GOTOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          export GOTOOLCHAIN=$toolchain
+          go get -u -t ./...
+          go mod tidy
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
@@ -33,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *take-newest-modules
       - run: |
           for architecture in arm64 amd64; do
             GOOS=linux GOARCH=$architecture go build -o dist/david-linux-$architecture .
