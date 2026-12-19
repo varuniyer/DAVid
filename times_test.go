@@ -1,0 +1,93 @@
+package main
+
+import (
+	"math/rand"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-ical"
+)
+
+func TestLocalTimeFollowsRFC5545(t *testing.T) {
+	for _, tested := range []struct{ zone, local, utc string }{
+		{"America/New_York", "20260308T023000", "20260308T073000Z"},
+		{"America/New_York", "20261101T013000", "20261101T053000Z"},
+		{"Europe/London", "20260329T013000", "20260329T013000Z"},
+		{"Europe/London", "20261025T013000", "20261025T003000Z"},
+		{"Europe/London", "20261025T100000", "20261025T100000Z"},
+		{"Australia/Sydney", "20261004T023000", "20261003T163000Z"},
+		{"Australia/Sydney", "20260405T023000", "20260404T153000Z"},
+		{"Asia/Kolkata", "20260101T053000", "20260101T000000Z"},
+	} {
+		at, err := contentLine{value: tested.local, parameters: map[string][]string{"TZID": {tested.zone}}}.time()
+		if err != nil || at.UTC().Format("20060102T150405Z") != tested.utc {
+			t.Errorf("%s in %s read as %v, %v", tested.local, tested.zone, at.UTC(), err)
+		}
+	}
+}
+
+// Go gives a local time that a zone has twice or skips either of two instants, so the comparison
+// leaves out the six days of 2026 on which one of the zones changes its offset.
+func TestTimesAgreeWithGoICal(t *testing.T) {
+	compared := 0
+	for _, zone := range []string{"", "America/New_York", "Europe/London", "Australia/Sydney"} {
+		for naive := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); naive.Year() == 2026; naive = naive.Add(30 * time.Minute) {
+			for _, layout := range []string{"20060102", "20060102T150405", "20060102T150405Z"} {
+				line := contentLine{value: naive.Format(layout), parameters: map[string][]string{}}
+				theirs := ical.Prop{Name: "DTSTART", Value: line.value, Params: ical.Params{}}
+				if layout == "20060102" {
+					theirs.Params.Set("VALUE", "DATE")
+				}
+				if zone != "" {
+					line.parameters["TZID"] = []string{zone}
+					theirs.Params.Set("TZID", zone)
+				}
+				if strings.Contains("20260308 20261101 20260329 20261025 20261004 20260405", naive.Format("20060102")) {
+					continue
+				}
+				compared++
+				at, err := line.time()
+				their, theirError := theirs.DateTime(time.UTC)
+				if err != nil || theirError != nil || !at.Equal(their) {
+					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, at, err, their, theirError)
+				}
+			}
+		}
+	}
+	t.Logf("%d times agree with go-ical", compared)
+}
+
+func TestDurationsAgreeWithGoICal(t *testing.T) {
+	random := rand.New(rand.NewSource(1))
+	texts := []string{"P1W", "-PT15M", "P1DT2H30M", "+P2D", "PT0S", "P15DT5H0M20S"}
+	for count := 0; count < 500; count++ {
+		text := []string{"", "-", "+"}[random.Intn(3)] + "P"
+		if random.Intn(2) == 0 {
+			text += string(rune('0'+random.Intn(10))) + "D"
+		}
+		if clock := random.Intn(8); clock > 0 {
+			text += "T"
+			for index, unit := range "HMS" {
+				if clock&(1<<index) != 0 {
+					text += string(rune('1'+random.Intn(9))) + string(rune('0'+random.Intn(10))) + string(unit)
+				}
+			}
+		}
+		if text[len(text)-1] != 'P' {
+			texts = append(texts, text)
+		}
+	}
+	for _, text := range texts {
+		duration, err := readDuration(text)
+		their, theirError := (&ical.Prop{Name: "DURATION", Value: text}).Duration()
+		if err != nil || theirError != nil || duration != their {
+			t.Fatalf("%s read as %v, %v and go-ical read %v, %v", text, duration, err, their, theirError)
+		}
+	}
+	for _, text := range []string{"", "1D", "P", "PT", "P1", "P1X", "PD"} {
+		if duration, err := readDuration(text); err == nil {
+			t.Errorf("%q read as %v", text, duration)
+		}
+	}
+}

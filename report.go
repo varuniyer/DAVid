@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io/fs"
 	"log"
@@ -10,8 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/emersion/go-ical"
 )
 
 // The supported-report-set property lists the reports of these names.
@@ -118,12 +115,12 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 				}
 				matched = passes(filter.Attributes["test"] == "allof", passed, total)
 			} else if root := filter.child("comp-filter"); target.home == calendarsHome && root != nil {
-				calendar, err := ical.NewDecoder(bytes.NewReader(loaded.content)).Decode()
+				calendar, err := readComponent(loaded.content)
 				if err != nil {
 					log.Printf("%s: %v", path, err)
 					continue
 				}
-				if matched, err = componentMatches(root, calendar.Component, ranges); err != nil {
+				if matched, err = componentMatches(root, calendar, ranges); err != nil {
 					log.Printf("%s: %v", path, err)
 					continue
 				}

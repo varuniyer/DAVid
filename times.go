@@ -1,0 +1,62 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	// The embedded time zone database resolves a TZID on a machine that has none.
+	_ "time/tzdata"
+)
+
+// time reads the line's value: a DATE as its midnight in UTC, a DATE-TIME with Z as UTC, and any other
+// DATE-TIME as a local time of the zone that TZID names, or of UTC without one. RFC 5545 section 3.3.5
+// gives a local time that a zone has twice its first instant, and one that it skips the offset before the gap.
+func (line contentLine) time() (time.Time, error) {
+	for _, layout := range []string{"20060102", "20060102T150405Z"} {
+		if at, err := time.Parse(layout, line.value); err == nil {
+			return at, nil
+		}
+	}
+	location := time.UTC
+	if zone := line.parameters["TZID"]; len(zone) > 0 {
+		var err error
+		if location, err = time.LoadLocation(zone[0]); err != nil {
+			return time.Time{}, err
+		}
+	}
+	naive, err := time.Parse("20060102T150405", line.value)
+	_, before := naive.Add(-24 * time.Hour).In(location).Zone()
+	first := naive.Add(-time.Duration(before) * time.Second)
+	_, after := first.In(location).Zone()
+	later := naive.Add(-time.Duration(after) * time.Second)
+	if _, offset := later.In(location).Zone(); after != before && offset == after {
+		return later.In(location), err
+	}
+	return first.In(location), err
+}
+
+// readDuration reads a DURATION such as P1W, -PT15M, or P1DT2H30M.
+func readDuration(text string) (time.Duration, error) {
+	rest, isDuration := strings.CutPrefix(strings.TrimLeft(text, "+-"), "P")
+	isDuration = isDuration && strings.TrimPrefix(rest, "T") != ""
+	units := map[byte]time.Duration{'W': 7 * 24 * time.Hour, 'D': 24 * time.Hour, 'H': time.Hour, 'M': time.Minute, 'S': time.Second}
+	var total time.Duration
+	for rest = strings.TrimPrefix(rest, "T"); rest != ""; rest = strings.TrimPrefix(rest, "T") {
+		digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
+		count, err := strconv.Atoi(rest[:digits])
+		if err != nil || digits == len(rest) || units[rest[digits]] == 0 {
+			isDuration = false
+			break
+		}
+		total += time.Duration(count) * units[rest[digits]]
+		rest = rest[digits+1:]
+	}
+	if !isDuration {
+		return 0, fmt.Errorf("%q is a duration of another form than P1DT2H30M.", text)
+	}
+	if strings.HasPrefix(text, "-") {
+		total = -total
+	}
+	return total, nil
+}
