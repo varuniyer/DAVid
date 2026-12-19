@@ -159,6 +159,24 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 			}
 			sort.Strings(changed)
 		}
+		// RFC 6578 section 3.6: a truncated report takes the earliest changes, answers 507 for the
+		// collection, and gives the token of the last change it takes.
+		if nresults := body.child("limit").child("nresults"); nresults != nil {
+			limit, err := strconv.Atoi(strings.TrimSpace(nresults.Text))
+			if err != nil || limit < 1 {
+				http.Error(w, "A limit is a positive number of results.", http.StatusBadRequest)
+				return
+			}
+			if limit < len(changed) {
+				changeOf := func(memberPath string) int {
+					return collection.state.Changes[strings.TrimPrefix(memberPath, target.path)]
+				}
+				sort.SliceStable(changed, func(i, j int) bool { return changeOf(changed[i]) < changeOf(changed[j]) })
+				changed = changed[:limit]
+				collection.state.ChangeCount = changeOf(changed[limit-1])
+				responses = append(responses, dav("response", href(target.path), status(http.StatusInsufficientStorage), dav("error", dav("number-of-matches-within-limits"))))
+			}
+		}
 		for _, path := range changed {
 			object, _ := resolve(path)
 			response, err := s.objectResponse(object, body.child("prop"))

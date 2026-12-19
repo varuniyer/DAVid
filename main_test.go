@@ -88,8 +88,8 @@ func store(t *testing.T, url string, pathsAndBodies [][2]string) {
 	}
 }
 
-// report sends a REPORT and returns the paths its multistatus names, in order.
-func report(t *testing.T, url, body string) []string {
+// report sends a REPORT and returns the paths its multistatus names, in order, and its sync token.
+func report(t *testing.T, url, body string) (paths []string, token string) {
 	request, err := http.NewRequest("REPORT", url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -104,13 +104,15 @@ func report(t *testing.T, url, body string) []string {
 	if err != nil || response.StatusCode != http.StatusMultiStatus {
 		t.Fatalf("REPORT answered %d, %v", response.StatusCode, err)
 	}
-	var paths []string
 	for _, child := range answer.Children {
 		if child.Name.Local == "response" {
 			paths = append(paths, child.child("href").Text)
 		}
 	}
-	return paths
+	if child := answer.child(syncToken); child != nil {
+		token = child.Text
+	}
+	return paths, token
 }
 
 func TestQueries(t *testing.T) {
@@ -125,11 +127,13 @@ func TestQueries(t *testing.T) {
 		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nEND:VCARD\r\n"},
 	})
 	tasks := func(filter string) string {
-		return strings.Join(report(t, url+"/calendars/tasks/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
-			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO">`+filter+`</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`), " ")
+		paths, _ := report(t, url+"/calendars/tasks/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
+			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO">`+filter+`</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
+		return strings.Join(paths, " ")
 	}
 	people := func(filter string) string {
-		return strings.Join(report(t, url+"/addressbooks/people/", `<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>`+filter+`</C:addressbook-query>`), " ")
+		paths, _ := report(t, url+"/addressbooks/people/", `<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/></D:prop>`+filter+`</C:addressbook-query>`)
+		return strings.Join(paths, " ")
 	}
 	const due, open, zoned = "/calendars/tasks/due.ics", "/calendars/tasks/open.ics", "/calendars/tasks/zoned.ics"
 	const ada, alan = "/addressbooks/people/ada.vcf", "/addressbooks/people/alan.vcf"
@@ -194,13 +198,41 @@ func TestRecurringEvents(t *testing.T) {
 		{"the fourth Monday", `start="20260126T000000Z" end="20260127T000000Z"`, ""},
 		{"every time from Friday on", `start="20260109T090000Z"`, "added allday moved"},
 	} {
-		got := report(t, url+"/calendars/work/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
+		got, _ := report(t, url+"/calendars/work/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
 			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range `+query.timeRange+`/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
 		for index, path := range got {
 			got[index] = strings.TrimSuffix(strings.TrimPrefix(path, "/calendars/work/"), ".ics")
 		}
 		if strings.Join(got, " ") != query.want {
 			t.Errorf("%s found %v, not %s", query.name, got, query.want)
+		}
+	}
+}
+
+func TestSyncWithLimit(t *testing.T) {
+	url, _ := start(t)
+	store(t, url, [][2]string{
+		{"/calendars/tasks/", ""},
+		{"/calendars/tasks/c.ics", todo("c", "")},
+		{"/calendars/tasks/a.ics", todo("a", "")},
+		{"/calendars/tasks/b.ics", todo("b", "")},
+	})
+	// Each report takes the 2 earliest changes after its token, and a truncated one also names the collection.
+	const collection, a, b, c, d = "/calendars/tasks/", "/calendars/tasks/a.ics", "/calendars/tasks/b.ics", "/calendars/tasks/c.ics", "/calendars/tasks/d.ics"
+	token := ""
+	for index, want := range []string{collection + " " + c + " " + a, collection + " " + b + " " + d, a, ""} {
+		var paths []string
+		paths, token = report(t, url+collection, `<D:sync-collection xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token><D:sync-level>1</D:sync-level>
+			<D:limit><D:nresults>2</D:nresults></D:limit><D:prop><D:getetag/></D:prop></D:sync-collection>`)
+		if strings.Join(paths, " ") != want {
+			t.Errorf("sync %d of at most 2 changes names %v, not %s", index, paths, want)
+		}
+		// After the first report, d arrives and a leaves.
+		if index == 0 {
+			store(t, url, [][2]string{{d, todo("d", "")}})
+			if code := send(t, "DELETE", url+a, ""); code != http.StatusNoContent {
+				t.Fatalf("DELETE answered %d", code)
+			}
 		}
 	}
 }
