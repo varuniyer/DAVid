@@ -108,6 +108,13 @@ func TestCalendar(t *testing.T) {
 	if err != nil || weekly.Data.Events()[0].Props.Get(ical.PropRecurrenceRule).Value != "FREQ=WEEKLY" {
 		t.Fatalf("GET of the weekly event %+v, %v", weekly, err)
 	}
+	fetched, err := client.MultiGetCalendar(ctx, "/calendars/work/", &caldav.CalendarMultiGet{
+		Paths:       []string{"/calendars/work/single.ics"},
+		CompRequest: caldav.CalendarCompRequest{Name: "VCALENDAR", AllProps: true, AllComps: true},
+	})
+	if err != nil || len(fetched) != 1 || fetched[0].Data.Events()[0].Props.Get(ical.PropUID).Value != "single" {
+		t.Fatalf("multiget %+v, %v", fetched, err)
+	}
 	if code := send(t, "PUT", url+"/calendars/work/single.ics", todo("single", ""), "If-Match", `"stale"`); code != http.StatusPreconditionFailed {
 		t.Errorf("PUT with a stale If-Match answered %d", code)
 	}
@@ -162,6 +169,13 @@ func TestAddressBook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fetched, err := client.MultiGetAddressBook(ctx, "/addressbooks/people/", &carddav.AddressBookMultiGet{
+		Paths:       []string{"/addressbooks/people/Alan.vcf", "/addressbooks/people/Ada.vcf"},
+		DataRequest: carddav.AddressDataRequest{AllProp: true},
+	})
+	if err != nil || len(fetched) != 2 || fetched[0].Card.Value(vcard.FieldFormattedName) != "Alan Turing" {
+		t.Fatalf("multiget %+v, %v", fetched, err)
+	}
 	ada, err := client.GetAddressObject(ctx, "/addressbooks/people/Ada.vcf")
 	if err != nil || ada.Card.Value(vcard.FieldFormattedName) != "Ada Lovelace" {
 		t.Fatalf("GET of a contact %+v, %v", ada, err)
@@ -191,6 +205,8 @@ func TestRefusals(t *testing.T) {
 		{"PUT", "/addressbooks/people/a.vcf", todo("misplaced", ""), http.StatusBadRequest},
 		{"PUT", "/addressbooks/people/", "", http.StatusMethodNotAllowed},
 		{"GET", "/addressbooks/people/absent.vcf", "", http.StatusNotFound},
+		{"REPORT", "/addressbooks/people/", "", http.StatusBadRequest},
+		{"REPORT", "/addressbooks/people/", `<D:expand-property xmlns:D="DAV:"/>`, http.StatusForbidden},
 		{"PROPPATCH", "/addressbooks/absent/", "", http.StatusForbidden},
 		{"DELETE", "/addressbooks/absent/", "", http.StatusNotFound},
 		{"DELETE", "/addressbooks/", "", http.StatusForbidden},

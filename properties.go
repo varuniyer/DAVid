@@ -54,6 +54,16 @@ func optional(text *string) *element {
 	return &element{Text: *text}
 }
 
+// objectData holds the content of an object of one home.
+func objectData(home string) func(*server, loadedResource) *element {
+	return at(objectLevel, func(_ *server, loaded loadedResource) *element {
+		if loaded.home != home {
+			return nil
+		}
+		return &element{Text: string(loaded.content)}
+	})
+}
+
 func description(_ *server, loaded loadedResource) *element {
 	return optional(loaded.state.Description)
 }
@@ -62,12 +72,13 @@ func setDescription(state *collectionState, text *string) { state.Description = 
 
 // A property's value returns the content of its element, or nil for a resource without the
 // property. A property that a client can write has a set, which takes nil for a removal, and a GET
-// sends an object's property that has a header.
+// sends an object's property that has a header. A client gets a property that isOnRequest by naming it.
 type property struct {
-	name   xml.Name
-	value  func(*server, loadedResource) *element
-	set    func(*collectionState, *string)
-	header string
+	name        xml.Name
+	value       func(*server, loadedResource) *element
+	set         func(*collectionState, *string)
+	header      string
+	isOnRequest bool
 }
 
 var properties = []property{
@@ -128,6 +139,12 @@ var properties = []property{
 		}
 		return versions
 	})},
+	{name: davName("supported-report-set"), value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+		if loaded.home == calendarsHome {
+			return &element{Children: []*element{dav("supported-report", dav("report", named(caldavName(calendarMultigetReport))))}}
+		}
+		return &element{Children: []*element{dav("supported-report", dav("report", named(carddavName(addressBookMultigetReport))))}}
+	})},
 	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: strconv.Itoa(loaded.state.ChangeCount)}
 	})},
@@ -146,6 +163,8 @@ var properties = []property{
 	{name: davName("getlastmodified"), header: "Last-Modified", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: loaded.modified.UTC().Format(http.TimeFormat)}
 	})},
+	{name: caldavName("calendar-data"), value: objectData(calendarsHome), isOnRequest: true},
+	{name: carddavName("address-data"), value: objectData(addressBooksHome), isOnRequest: true},
 }
 
 func knownProperty(name xml.Name) *property {
@@ -155,6 +174,45 @@ func knownProperty(name xml.Name) *property {
 		}
 	}
 	return nil
+}
+
+// response answers for one resource: the properties it has under 200 and, of those that the prop
+// element names, the rest under 404. A request without a prop element takes every property that
+// the resource has, apart from those on request.
+func (s *server) response(loaded loadedResource, prop *element) *element {
+	var names []xml.Name
+	if prop == nil {
+		for _, known := range properties {
+			if !known.isOnRequest {
+				names = append(names, known.name)
+			}
+		}
+	} else {
+		for _, requested := range prop.Children {
+			names = append(names, requested.Name)
+		}
+	}
+	found, missing := dav("prop"), dav("prop")
+	for _, name := range names {
+		if known := knownProperty(name); known != nil {
+			if content := known.value(s, loaded); content != nil {
+				content.Name = name
+				found.Children = append(found.Children, content)
+				continue
+			}
+		}
+		if prop != nil {
+			missing.Children = append(missing.Children, named(name))
+		}
+	}
+	answer := dav("response", href(loaded.path))
+	if len(found.Children) > 0 || len(missing.Children) == 0 {
+		answer.Children = append(answer.Children, dav("propstat", found, status(http.StatusOK)))
+	}
+	if len(missing.Children) > 0 {
+		answer.Children = append(answer.Children, dav("propstat", missing, status(http.StatusNotFound)))
+	}
+	return answer
 }
 
 func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resource) {
@@ -180,18 +238,6 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 			}
 		}
 	}
-	// A PROPFIND without a prop element takes every property that the resource has.
-	var names []xml.Name
-	prop := body.child("prop")
-	if prop == nil {
-		for _, known := range properties {
-			names = append(names, known.name)
-		}
-	} else {
-		for _, requested := range prop.Children {
-			names = append(names, requested.Name)
-		}
-	}
 	var responses []*element
 	for index, path := range paths {
 		member, _ := resolve(path)
@@ -204,28 +250,7 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 			fail(w, err)
 			return
 		}
-		// A resource answers with the properties it has under 200 and, of the named ones, the rest under 404.
-		found, missing := dav("prop"), dav("prop")
-		for _, name := range names {
-			if known := knownProperty(name); known != nil {
-				if content := known.value(s, loaded); content != nil {
-					content.Name = name
-					found.Children = append(found.Children, content)
-					continue
-				}
-			}
-			if prop != nil {
-				missing.Children = append(missing.Children, named(name))
-			}
-		}
-		answer := dav("response", href(member.path))
-		if len(found.Children) > 0 || len(missing.Children) == 0 {
-			answer.Children = append(answer.Children, dav("propstat", found, status(http.StatusOK)))
-		}
-		if len(missing.Children) > 0 {
-			answer.Children = append(answer.Children, dav("propstat", missing, status(http.StatusNotFound)))
-		}
-		responses = append(responses, answer)
+		responses = append(responses, s.response(loaded, body.child("prop")))
 	}
 	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))
 }

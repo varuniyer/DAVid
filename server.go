@@ -15,6 +15,7 @@ import (
 var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, resource){
 	"PROPFIND":        (*server).propfind,
 	"PROPPATCH":       (*server).proppatch,
+	"REPORT":          (*server).report,
 	"MKCOL":           (*server).makeCollection,
 	"MKCALENDAR":      (*server).makeCollection,
 	http.MethodGet:    (*server).get,
