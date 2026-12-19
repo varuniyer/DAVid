@@ -37,6 +37,11 @@ func (r resource) collectionOf() resource {
 	return resource{path: directoryPath(r.home, r.collection), level: collectionLevel, home: r.home, collection: r.collection}
 }
 
+// memberPath is the URL path of a home's collection or a collection's object of that name.
+func (r resource) memberPath(name string) string {
+	return r.path + name
+}
+
 func isHidden(name string) bool {
 	return strings.HasPrefix(name, ".")
 }

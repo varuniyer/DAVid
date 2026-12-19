@@ -76,7 +76,7 @@ func (s *server) makeCollection(w http.ResponseWriter, r *http.Request, target r
 		http.Error(w, "The collection exists.", http.StatusMethodNotAllowed)
 		return
 	}
-	var state collectionState
+	state := collectionState{Changes: map[string]int{}}
 	setProperties(&state, body.child("set").child("prop"), false)
 	if err := s.saveState(target, state); err != nil {
 		fail(w, err)

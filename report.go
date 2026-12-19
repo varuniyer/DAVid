@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/emersion/go-ical"
@@ -19,7 +21,24 @@ const (
 	addressBookMultigetReport = "addressbook-multiget"
 	calendarQueryReport       = "calendar-query"
 	addressBookQueryReport    = "addressbook-query"
+	syncCollectionReport      = "sync-collection"
 )
+
+// syncToken names the property and the element of a sync-collection that hold a sync token, which
+// is syncTokenPrefix before the collection's ChangeCount.
+const (
+	syncToken       = "sync-token"
+	syncTokenPrefix = "urn:david:sync:"
+)
+
+// objectResponse answers for one object, with 404 for an object that its collection lacks.
+func (s *server) objectResponse(object resource, prop *element) (*element, error) {
+	loaded, err := s.load(object)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dav("response", href(object.path), status(http.StatusNotFound)), nil
+	}
+	return s.response(loaded, prop), err
+}
 
 func (s *server) report(w http.ResponseWriter, r *http.Request, target resource) {
 	body, err := parseXML(r.Body)
@@ -46,16 +65,12 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 				responses = append(responses, absent)
 				continue
 			}
-			loaded, err := s.load(object)
-			if errors.Is(err, fs.ErrNotExist) {
-				responses = append(responses, absent)
-				continue
-			}
+			response, err := s.objectResponse(object, body.child("prop"))
 			if err != nil {
 				fail(w, err)
 				return
 			}
-			responses = append(responses, s.response(loaded, body.child("prop")))
+			responses = append(responses, response)
 		}
 	case calendarQueryReport, addressBookQueryReport:
 		if target.level != collectionLevel {
@@ -118,8 +133,50 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 				responses = append(responses, s.response(loaded, body.child("prop")))
 			}
 		}
+	case syncCollectionReport:
+		collection, err := s.load(target)
+		if err != nil || target.level != collectionLevel {
+			http.Error(w, "A sync takes a collection.", http.StatusForbidden)
+			return
+		}
+		// A client's first sync sends an empty token or none, and takes every object the collection holds.
+		changed, err := s.memberPaths(target)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		var sent string
+		if tokenElement := body.child(syncToken); tokenElement != nil {
+			sent = strings.TrimSpace(tokenElement.Text)
+		}
+		if sent != "" {
+			since, err := strconv.Atoi(strings.TrimPrefix(sent, syncTokenPrefix))
+			if err != nil || !strings.HasPrefix(sent, syncTokenPrefix) || since > collection.state.ChangeCount {
+				writeXML(w, http.StatusForbidden, dav("error", dav("valid-sync-token")))
+				return
+			}
+			changed = nil
+			for name, count := range collection.state.Changes {
+				if count > since {
+					changed = append(changed, target.memberPath(name))
+				}
+			}
+			sort.Strings(changed)
+		}
+		for _, path := range changed {
+			object, _ := resolve(path)
+			response, err := s.objectResponse(object, body.child("prop"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			responses = append(responses, response)
+		}
+		token := knownProperty(davName(syncToken)).value(s, collection)
+		token.Name = davName(syncToken)
+		responses = append(responses, token)
 	default:
-		http.Error(w, "The server answers the query and multiget reports.", http.StatusForbidden)
+		http.Error(w, "The server answers the query, multiget, and sync-collection reports.", http.StatusForbidden)
 		return
 	}
 	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))

@@ -221,6 +221,10 @@ func TestCalendar(t *testing.T) {
 	if err != nil || len(fetched) != 1 || fetched[0].Data.Events()[0].Props.Get(ical.PropUID).Value != "single" {
 		t.Fatalf("multiget %+v, %v", fetched, err)
 	}
+	first, err := client.SyncCollection(ctx, "/calendars/work/", &caldav.SyncQuery{})
+	if err != nil || len(first.Updated) != 2 || len(first.Deleted) != 0 {
+		t.Fatalf("first sync %+v, %v", first, err)
+	}
 	if code := send(t, "PUT", url+"/calendars/work/single.ics", todo("single", ""), "If-Match", `"stale"`); code != http.StatusPreconditionFailed {
 		t.Errorf("PUT with a stale If-Match answered %d", code)
 	}
@@ -232,6 +236,14 @@ func TestCalendar(t *testing.T) {
 	}
 	if code := send(t, "GET", url+"/calendars/work/single.ics", ""); code != http.StatusNotFound {
 		t.Errorf("GET of the deleted event answered %d", code)
+	}
+	second, err := client.SyncCollection(ctx, "/calendars/work/", &caldav.SyncQuery{SyncToken: first.SyncToken})
+	if err != nil || len(second.Updated) != 0 || len(second.Deleted) != 1 || second.Deleted[0] != "/calendars/work/single.ics" {
+		t.Fatalf("second sync %+v, %v", second, err)
+	}
+	third, err := client.SyncCollection(ctx, "/calendars/work/", &caldav.SyncQuery{SyncToken: second.SyncToken})
+	if err != nil || len(third.Updated)+len(third.Deleted) != 0 {
+		t.Fatalf("third sync %+v, %v", third, err)
 	}
 
 	renamed := send(t, "PROPPATCH", url+"/calendars/work/", `<D:propertyupdate xmlns:D="DAV:" xmlns:A="http://apple.com/ns/ical/">
@@ -289,6 +301,10 @@ func TestAddressBook(t *testing.T) {
 	if err != nil || len(found) != 1 || found[0].Path != "/addressbooks/people/Alan.vcf" {
 		t.Fatalf("query %+v, %v", found, err)
 	}
+	synced, err := client.SyncCollection(ctx, "/addressbooks/people/", &carddav.SyncQuery{})
+	if err != nil || len(synced.Updated) != 2 {
+		t.Fatalf("sync %+v, %v", synced, err)
+	}
 	ada, err := client.GetAddressObject(ctx, "/addressbooks/people/Ada.vcf")
 	if err != nil || ada.Card.Value(vcard.FieldFormattedName) != "Ada Lovelace" {
 		t.Fatalf("GET of a contact %+v, %v", ada, err)
@@ -321,6 +337,9 @@ func TestRefusals(t *testing.T) {
 		{"REPORT", "/addressbooks/people/", "", http.StatusBadRequest},
 		{"REPORT", "/addressbooks/people/", `<D:expand-property xmlns:D="DAV:"/>`, http.StatusForbidden},
 		{"REPORT", "/addressbooks/people/", `<C:calendar-query xmlns:C="urn:ietf:params:xml:ns:caldav"><C:filter><C:comp-filter name="VCALENDAR"><C:time-range start="tomorrow"/></C:comp-filter></C:filter></C:calendar-query>`, http.StatusBadRequest},
+		{"REPORT", "/addressbooks/", `<D:sync-collection xmlns:D="DAV:"><D:sync-token>urn:david:sync:5</D:sync-token></D:sync-collection>`, http.StatusForbidden},
+		{"REPORT", "/addressbooks/people/", `<D:sync-collection xmlns:D="DAV:"><D:sync-token>urn:david:sync:5</D:sync-token></D:sync-collection>`, http.StatusForbidden},
+		{"REPORT", "/addressbooks/people/", `<D:sync-collection xmlns:D="DAV:"><D:sync-token>another server's token</D:sync-token></D:sync-collection>`, http.StatusForbidden},
 		{"REPORT", "/addressbooks/", `<C:addressbook-query xmlns:C="urn:ietf:params:xml:ns:carddav"/>`, http.StatusForbidden},
 		{"PROPPATCH", "/addressbooks/absent/", "", http.StatusForbidden},
 		{"DELETE", "/addressbooks/absent/", "", http.StatusNotFound},

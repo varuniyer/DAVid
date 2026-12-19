@@ -143,11 +143,15 @@ var properties = []property{
 		if loaded.home == calendarsHome {
 			reports = []xml.Name{caldavName(calendarQueryReport), caldavName(calendarMultigetReport)}
 		}
+		reports = append(reports, davName(syncCollectionReport))
 		supported := &element{}
 		for _, report := range reports {
 			supported.Children = append(supported.Children, dav("supported-report", dav("report", named(report))))
 		}
 		return supported
+	})},
+	{name: davName(syncToken), value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+		return &element{Text: syncTokenPrefix + strconv.Itoa(loaded.state.ChangeCount)}
 	})},
 	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: strconv.Itoa(loaded.state.ChangeCount)}

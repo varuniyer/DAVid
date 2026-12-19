@@ -12,7 +12,7 @@ import (
 	"github.com/emersion/go-vcard"
 )
 
-// recordChange counts the object's write or deletion in its collection's ChangeCount.
+// recordChange is what a later sync learns of the object's write or deletion.
 func (s *server) recordChange(target resource) error {
 	collection := target.collectionOf()
 	state, err := s.loadState(collection)
@@ -20,6 +20,7 @@ func (s *server) recordChange(target resource) error {
 		return err
 	}
 	state.ChangeCount++
+	state.Changes[target.object] = state.ChangeCount
 	return s.saveState(collection, state)
 }
 

@@ -12,12 +12,14 @@ import (
 )
 
 // A collectionState is a collection's properties, each of which is nil until a client sets it, and
-// ChangeCount, which counts the writes and deletions of the collection's objects.
+// ChangeCount, which counts the writes and deletions of the collection's objects. Changes maps the
+// name of each object that was ever written or deleted to the count at its latest change.
 type collectionState struct {
 	DisplayName *string
 	Description *string
 	Color       *string
 	ChangeCount int
+	Changes     map[string]int
 }
 
 func (s *server) location(target resource) string {
@@ -67,7 +69,7 @@ func (s *server) memberPaths(target resource) ([]string, error) {
 	var paths []string
 	for _, entry := range entries {
 		if !isHidden(entry.Name()) && entry.IsDir() == (target.level == homeLevel) {
-			paths = append(paths, target.path+entry.Name())
+			paths = append(paths, target.memberPath(entry.Name()))
 		}
 	}
 	return paths, nil
