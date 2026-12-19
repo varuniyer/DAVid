@@ -27,7 +27,7 @@ Each event, task, or contact is one file in its collection's directory under the
 
 ## Builds and releases
 
-Each run of the GitHub workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main`. A request to GitHub's API also starts a run, and the [confined](https://github.com/varuniyer/confined) repository holds a template that sends one once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
+david's binary is built from Go's standard library alone, and the GitHub workflow fails when the binary holds a package of another module. The tests alone import other modules. Each run of the workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main`. A request to GitHub's API also starts a run, and the [confined](https://github.com/varuniyer/confined) repository holds a template that sends one once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
 
 ```
 go get -u -t ./...
@@ -48,4 +48,4 @@ done
 
 ## Tests
 
-`go test` drives the server with the CalDAV and CardDAV clients of [go-webdav](https://github.com/emersion/go-webdav). `client-tests/vdirsyncer.sh` syncs a directory with the server in both directions through [vdirsyncer](https://github.com/pimutils/vdirsyncer).
+`go test` drives the server with the CalDAV and CardDAV clients of [go-webdav](https://github.com/emersion/go-webdav). It also checks david's code against other implementations on generated input. [go-ical](https://github.com/emersion/go-ical) reads the same calendar objects, times, and durations, [go-vcard](https://github.com/emersion/go-vcard) reads the same contacts, and [rrule-go](https://github.com/teambition/rrule-go) expands the same recurrence rules, which include the examples of RFC 5545. `client-tests/vdirsyncer.sh` syncs a directory with the server in both directions through [vdirsyncer](https://github.com/pimutils/vdirsyncer).
