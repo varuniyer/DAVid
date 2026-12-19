@@ -22,6 +22,8 @@ var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, reso
 	http.MethodHead:   (*server).get,
 	http.MethodPut:    (*server).put,
 	http.MethodDelete: (*server).delete,
+	"COPY":            (*server).copyOrMove,
+	"MOVE":            (*server).copyOrMove,
 }
 
 // fail answers 404 for a missing collection or object and 500 for any other error.
@@ -62,6 +64,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			allowed = append(allowed, method)
 		}
 		sort.Strings(allowed)
+		w.Header().Set("DAV", "1, 3, calendar-access, addressbook, extended-mkcol")
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 	} else {
 		http.Error(w, "The answer to OPTIONS lists the methods that the server supports.", http.StatusMethodNotAllowed)

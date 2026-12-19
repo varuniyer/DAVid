@@ -152,6 +152,48 @@ func TestQueries(t *testing.T) {
 	}
 }
 
+func TestCopyAndMove(t *testing.T) {
+	url, httpClient := start(t)
+	client, err := caldav.NewClient(httpClient, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, path := range []string{"/calendars/a/", "/calendars/b/", "/addressbooks/c/"} {
+		send(t, "MKCOL", url+path, "")
+	}
+	send(t, "PUT", url+"/calendars/a/one.ics", todo("one", ""))
+	send(t, "PUT", url+"/calendars/a/two.ics", todo("two", ""))
+	before, err := client.SyncCollection(ctx, "/calendars/a/", &caldav.SyncQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []struct {
+		method, from, to, overwrite string
+		want                        int
+	}{
+		{"MOVE", "/calendars/a/one.ics", "/calendars/b/one.ics", "", http.StatusCreated},
+		{"COPY", "/calendars/a/two.ics", "/calendars/b/two.ics", "", http.StatusCreated},
+		{"COPY", "/calendars/a/two.ics", "/calendars/b/one.ics", "F", http.StatusPreconditionFailed},
+		{"COPY", "/calendars/a/two.ics", "/calendars/b/one.ics", "T", http.StatusNoContent},
+		{"MOVE", "/calendars/a/two.ics", "/addressbooks/c/two.ics", "", http.StatusForbidden},
+		{"MOVE", "/calendars/a/two.ics", "/calendars/absent/two.ics", "", http.StatusConflict},
+		{"MOVE", "/calendars/a/one.ics", "/calendars/b/three.ics", "", http.StatusNotFound},
+	} {
+		if got := send(t, request.method, url+request.from, "", "Destination", url+request.to, "Overwrite", request.overwrite); got != request.want {
+			t.Errorf("%s %s to %s answered %d, not %d", request.method, request.from, request.to, got, request.want)
+		}
+	}
+	after, err := client.SyncCollection(ctx, "/calendars/a/", &caldav.SyncQuery{SyncToken: before.SyncToken})
+	if err != nil || len(after.Updated) != 0 || len(after.Deleted) != 1 || after.Deleted[0] != "/calendars/a/one.ics" {
+		t.Fatalf("the source's sync after the move %+v, %v", after, err)
+	}
+	target, err := client.SyncCollection(ctx, "/calendars/b/", &caldav.SyncQuery{})
+	if err != nil || len(target.Updated) != 2 {
+		t.Fatalf("the destination's sync %+v, %v", target, err)
+	}
+}
+
 func TestCalendar(t *testing.T) {
 	url, httpClient := start(t)
 	client, err := caldav.NewClient(httpClient, url)
@@ -318,6 +360,12 @@ func TestRefusals(t *testing.T) {
 	response, err := http.DefaultClient.Do(request)
 	if err != nil || response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a wrong password answered %v, %v", response.StatusCode, err)
+	}
+	request, _ = http.NewRequest(http.MethodOptions, url+"/", nil)
+	request.SetBasicAuth("tester", testPassword)
+	response, err = http.DefaultClient.Do(request)
+	if err != nil || !strings.Contains(response.Header.Get("DAV"), "calendar-access") || !strings.Contains(response.Header.Get("Allow"), "REPORT") {
+		t.Fatalf("OPTIONS answered %+v, %v", response.Header, err)
 	}
 	for _, refused := range []struct {
 		method, path, body string
