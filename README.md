@@ -27,7 +27,7 @@ Each event, task, or contact is one file in its collection's directory under the
 
 ## Builds and releases
 
-Each run of the GitHub workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main` and once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
+Each run of the GitHub workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main`. A request to GitHub's API also starts a run, and the [confined](https://github.com/varuniyer/confined) repository holds a template that sends one once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
 
 ```
 go get -u -t ./...
