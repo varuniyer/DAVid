@@ -18,8 +18,20 @@ type collectionState struct {
 	DisplayName *string
 	Description *string
 	Color       *string
+	Components  *[]string
 	ChangeCount int
 	Changes     map[string]int
+}
+
+var calendarComponents = []string{"VEVENT", "VTODO", "VJOURNAL"}
+
+// components lists the component types that a calendar takes, which are the ones its MKCALENDAR
+// named, or all three.
+func (state collectionState) components() []string {
+	if state.Components != nil {
+		return *state.Components
+	}
+	return calendarComponents
 }
 
 func (s *server) location(target resource) string {

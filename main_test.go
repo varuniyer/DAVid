@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +234,43 @@ func TestSyncWithLimit(t *testing.T) {
 			if code := send(t, "DELETE", url+a, ""); code != http.StatusNoContent {
 				t.Fatalf("DELETE answered %d", code)
 			}
+		}
+	}
+}
+
+func TestCalendarOfOneComponentType(t *testing.T) {
+	url, httpClient := start(t)
+	makeCalendar := func(path, component string) int {
+		return send(t, "MKCALENDAR", url+path, `<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop>
+			<C:supported-calendar-component-set><C:comp name="`+component+`"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>`)
+	}
+	if code := makeCalendar("/calendars/busy/", "VFREEBUSY"); code != http.StatusForbidden {
+		t.Errorf("MKCALENDAR for VFREEBUSY answered %d", code)
+	}
+	if code := makeCalendar("/calendars/tasks/", "VTODO"); code != http.StatusCreated {
+		t.Fatalf("MKCALENDAR for VTODO answered %d", code)
+	}
+	store(t, url, [][2]string{{"/calendars/all/", ""}, {"/calendars/all/event.ics", recurring("DTSTART:20260105T080000Z\r\n")}, {"/calendars/all/task.ics", todo("task", "")}})
+	client, err := caldav.NewClient(httpClient, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calendars, err := client.FindCalendars(context.Background(), "/calendars/")
+	if err != nil || len(calendars) != 2 || len(calendars[0].SupportedComponentSet) != 3 || !slices.Equal(calendars[1].SupportedComponentSet, []string{"VTODO"}) {
+		t.Fatalf("calendars %+v, %v", calendars, err)
+	}
+	for _, request := range []struct {
+		method, path, body string
+		code               int
+	}{
+		{"PUT", "/calendars/tasks/event.ics", recurring("DTSTART:20260105T080000Z\r\n"), http.StatusForbidden},
+		{"PUT", "/calendars/tasks/own.ics", todo("own", ""), http.StatusCreated},
+		{"COPY", "/calendars/all/event.ics", "", http.StatusForbidden},
+		{"MOVE", "/calendars/all/event.ics", "", http.StatusForbidden},
+		{"COPY", "/calendars/all/task.ics", "", http.StatusCreated},
+	} {
+		if code := send(t, request.method, url+request.path, request.body, "Destination", url+"/calendars/tasks/copy.ics"); code != request.code {
+			t.Errorf("%s %s answered %d, not %d", request.method, request.path, code, request.code)
 		}
 	}
 }

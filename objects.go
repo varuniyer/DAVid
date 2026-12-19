@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"slices"
 )
 
 // recordChange is what a later sync learns of the object's write or deletion.
@@ -50,12 +51,23 @@ func meetsConditions(w http.ResponseWriter, r *http.Request, storedTag *string) 
 	return true
 }
 
+// takes reports whether a calendar with the state takes the calendar object, and otherwise answers
+// with the CALDAV:supported-calendar-component precondition of RFC 4791 section 5.3.2.1.
+func (state collectionState) takes(w http.ResponseWriter, root *component) bool {
+	if slices.Contains(state.components(), root.objectComponents()[0].name) {
+		return true
+	}
+	writeXML(w, http.StatusForbidden, dav("error", named(caldavName("supported-calendar-component"))))
+	return false
+}
+
 func (s *server) put(w http.ResponseWriter, r *http.Request, target resource) {
 	if target.level != objectLevel {
 		http.Error(w, "PUT takes an object.", http.StatusMethodNotAllowed)
 		return
 	}
-	if _, err := s.loadState(target.collectionOf()); err != nil {
+	state, err := s.loadState(target.collectionOf())
+	if err != nil {
 		http.Error(w, "The collection is missing.", http.StatusConflict)
 		return
 	}
@@ -71,28 +83,29 @@ func (s *server) put(w http.ResponseWriter, r *http.Request, target resource) {
 		err = errors.New("An address book object is a VCARD.")
 	}
 	if err == nil && target.home == calendarsHome {
-		var name, uid string
-		for _, child := range root.children {
-			if child.name == "VTIMEZONE" {
-				continue
-			}
+		members := root.objectComponents()
+		var uid string
+		for _, child := range members {
 			var childUID string
 			if line := child.first("UID"); line != nil {
 				childUID = unescapeText(line.value)
 			}
-			if name == "" {
-				name, uid = child.name, childUID
+			if uid == "" {
+				uid = childUID
 			}
-			if childUID == "" || child.name != name || childUID != uid {
+			if childUID == "" || child.name != members[0].name || childUID != uid {
 				err = errors.New("The components of a calendar object share one type and one UID.")
 			}
 		}
-		if root.name != "VCALENDAR" || name == "" || root.first("METHOD") != nil {
+		if root.name != "VCALENDAR" || len(members) == 0 || root.first("METHOD") != nil {
 			err = errors.New("A calendar object is a VCALENDAR that holds a component and leaves METHOD to scheduling messages.")
 		}
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if target.home == calendarsHome && !state.takes(w, root) {
 		return
 	}
 	stored, err := os.ReadFile(s.location(target))

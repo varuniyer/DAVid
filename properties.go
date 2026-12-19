@@ -124,9 +124,9 @@ var properties = []property{
 	{name: xml.Name{Space: appleNamespace, Local: "calendar-color"}, value: under(calendarsHome, func(_ *server, loaded loadedResource) *element {
 		return optional(loaded.state.Color)
 	}), set: func(state *collectionState, text *string) { state.Color = text }},
-	{name: caldavName("supported-calendar-component-set"), value: under(calendarsHome, func(*server, loadedResource) *element {
+	{name: caldavName("supported-calendar-component-set"), value: under(calendarsHome, func(_ *server, loaded loadedResource) *element {
 		components := &element{}
-		for _, component := range []string{"VEVENT", "VTODO", "VJOURNAL"} {
+		for _, component := range loaded.state.components() {
 			components.Children = append(components.Children, named(caldavName("comp")).withAttribute("name", component))
 		}
 		return components

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -36,6 +37,11 @@ func (c *component) first(name string) *contentLine {
 		return &matches[0]
 	}
 	return nil
+}
+
+// objectComponents returns the components of a calendar object other than its time zones.
+func (c *component) objectComponents() []*component {
+	return slices.DeleteFunc(slices.Clone(c.children), func(child *component) bool { return child.name == "VTIMEZONE" })
 }
 
 // readContentLine reads one unfolded content line: a name, parameters that each hold values between

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -68,6 +69,21 @@ func (s *server) makeCollection(w http.ResponseWriter, r *http.Request, target r
 		http.Error(w, "A collection goes directly under a home.", http.StatusForbidden)
 		return
 	}
+	state := collectionState{Changes: map[string]int{}}
+	prop := body.child("set").child("prop")
+	if set := prop.child("supported-calendar-component-set"); set != nil && target.home == calendarsHome {
+		components := []string{}
+		for _, listed := range set.Children {
+			if slices.Contains(calendarComponents, listed.Attributes["name"]) {
+				components = append(components, listed.Attributes["name"])
+			}
+		}
+		if len(components) < max(len(set.Children), 1) {
+			http.Error(w, "A calendar takes one or more of VEVENT, VTODO, and VJOURNAL.", http.StatusForbidden)
+			return
+		}
+		state.Components = &components
+	}
 	if err := os.MkdirAll(filepath.Dir(s.location(target)), 0o700); err != nil {
 		fail(w, err)
 		return
@@ -76,8 +92,7 @@ func (s *server) makeCollection(w http.ResponseWriter, r *http.Request, target r
 		http.Error(w, "The collection exists.", http.StatusMethodNotAllowed)
 		return
 	}
-	state := collectionState{Changes: map[string]int{}}
-	setProperties(&state, body.child("set").child("prop"), false)
+	setProperties(&state, prop, false)
 	if err := s.saveState(target, state); err != nil {
 		fail(w, err)
 		return

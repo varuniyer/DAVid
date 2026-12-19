@@ -16,7 +16,8 @@ func (s *server) copyOrMove(w http.ResponseWriter, r *http.Request, target resou
 		http.Error(w, r.Method+" takes an object and another object path of the same home.", http.StatusForbidden)
 		return
 	}
-	if _, err := s.loadState(destination.collectionOf()); err != nil {
+	state, err := s.loadState(destination.collectionOf())
+	if err != nil {
 		http.Error(w, "The destination's collection is missing.", http.StatusConflict)
 		return
 	}
@@ -24,6 +25,16 @@ func (s *server) copyOrMove(w http.ResponseWriter, r *http.Request, target resou
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if target.home == calendarsHome {
+		root, err := readComponent(content)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !state.takes(w, root) {
+			return
+		}
 	}
 	_, err = os.Stat(s.location(destination))
 	isReplacement := err == nil
