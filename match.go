@@ -214,7 +214,14 @@ func componentMatches(filter *element, subject *component, siblings []*component
 				}
 				matched = slices.ContainsFunc(added, overlapping)
 				if line := subject.first("RRULE"); line != nil && !matched && !isReplacement {
-					rule, err := readRecurrenceRule(line.value, start.Location())
+					// docs/recurrence.md gives the form of UNTIL beside each start.
+					startLayout := utcLayout
+					if startLine := subject.first("DTSTART"); startIsDate {
+						startLayout = dateLayout
+					} else if startLine.parameters["TZID"] == nil && !strings.HasSuffix(startLine.value, "Z") {
+						startLayout = localLayout
+					}
+					rule, err := readRecurrenceRule(line.value, startLayout)
 					if err != nil {
 						return false, err
 					}

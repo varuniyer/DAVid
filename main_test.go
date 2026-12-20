@@ -195,13 +195,18 @@ func TestRecurringEvents(t *testing.T) {
 		{"/calendars/work/period.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRDATE;VALUE=PERIOD:20260120T080000Z/20260120T200000Z\r\n")},
 		{"/calendars/work/tuesdays.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=2\r\n")},
 		{"/calendars/work/refused.ics", recurring("DTSTART:20260105T080000Z\r\nRRULE:FREQ=DAILY;COUNT=0\r\n")},
+		{"/calendars/work/hours.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;BYHOUR=9;COUNT=2\r\n")},
+		{"/calendars/work/local.ics", recurring("DTSTART:20260105T080000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;UNTIL=20260106T080000\r\n")},
+		{"/calendars/work/untildated.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;UNTIL=20260119T000000Z\r\n")},
+		{"/calendars/work/untillocal.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;UNTIL=20260106T080000\r\n")},
 		{"/calendars/work/zone.ics", recurring("DTSTART;TZID=Nowhere/City:20260105T090000\r\n")},
 	})
 	// 09:00 in Berlin is 08:00 UTC in January. Past their starts, a query leaves out the object whose rule
-	// reaches its limit and the one whose rule has COUNT=0. It always leaves out the object of an unknown TZID.
+	// reaches its limit, the one whose rule has COUNT=0, and the two whose UNTIL has another form than
+	// their start. It always leaves out the object of an unknown TZID.
 	for _, query := range []struct{ name, timeRange, want string }{
-		{"the hour of the starts", `start="20260105T080000Z" end="20260105T090000Z"`, "added allday endless excepted future moved period plain refused second tuesdays"},
-		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added plain second tuesdays"},
+		{"the hour of the starts", `start="20260105T080000Z" end="20260105T090000Z"`, "added allday endless excepted future hours local moved period plain refused second tuesdays untildated untillocal"},
+		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added local plain second tuesdays"},
 		{"the hour before Tuesday's occurrence", `start="20260106T070000Z" end="20260106T080000Z"`, ""},
 		{"the last minute of Friday's occurrence", `start="20260109T085900Z" end="20260109T120000Z"`, "added excepted future moved plain second"},
 		{"the day after the last occurrence", `start="20260110T000000Z" end="20260111T000000Z"`, ""},
@@ -210,7 +215,8 @@ func TestRecurringEvents(t *testing.T) {
 		{"the third hour of the added period", `start="20260120T100000Z" end="20260120T110000Z"`, ""},
 		{"the third Monday", `start="20260119T120000Z" end="20260119T130000Z"`, "allday"},
 		{"the fourth Monday", `start="20260126T000000Z" end="20260127T000000Z"`, ""},
-		{"every time from Friday on", `start="20260109T090000Z"`, "added allday moved period tuesdays"},
+		{"every time from Friday on", `start="20260109T090000Z"`, "added allday hours moved period tuesdays"},
+		{"the first hour of the second Monday", `start="20260112T000000Z" end="20260112T010000Z"`, "allday hours"},
 	} {
 		got, _ := report(t, url+"/calendars/work/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
 			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range `+query.timeRange+`/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)

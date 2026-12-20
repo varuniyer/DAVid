@@ -54,8 +54,8 @@ type recurrenceRule struct {
 	weekdays            []ordinalWeekday
 }
 
-// readRecurrenceRule reads an RRULE value, whose UNTIL without Z is a local time of the location.
-func readRecurrenceRule(text string, location *time.Location) (recurrenceRule, error) {
+// readRecurrenceRule reads the RRULE value of a component whose start has the layout, which UNTIL shares.
+func readRecurrenceRule(text string, startLayout string) (recurrenceRule, error) {
 	rule := recurrenceRule{interval: 1, weekStart: time.Monday, lists: map[string][]int{}}
 	invalid := fmt.Errorf("The recurrence rule %q has another form than RFC 5545 section 3.3.10 gives.", text)
 	seen := map[string]bool{}
@@ -75,7 +75,7 @@ func readRecurrenceRule(text string, location *time.Location) (recurrenceRule, e
 		case name == "COUNT" && err == nil && number > 0:
 			rule.count = &number
 		case name == "UNTIL":
-			until, err := readTime(value, location)
+			until, err := time.Parse(startLayout, value)
 			if err != nil {
 				return rule, invalid
 			}
@@ -117,6 +117,11 @@ func readRecurrenceRule(text string, location *time.Location) (recurrenceRule, e
 		(seen["BYSETPOS"] && len(rule.lists) == 1 && !seen["BYDAY"]) ||
 		((rule.frequency < monthly || seen["BYWEEKNO"]) && slices.ContainsFunc(rule.weekdays, func(listed ordinalWeekday) bool { return listed.ordinal != nil })) {
 		return rule, invalid
+	}
+	if startLayout == dateLayout {
+		delete(rule.lists, "BYHOUR")
+		delete(rule.lists, "BYMINUTE")
+		delete(rule.lists, "BYSECOND")
 	}
 	return rule, nil
 }

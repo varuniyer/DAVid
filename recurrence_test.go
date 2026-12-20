@@ -14,7 +14,7 @@ import (
 // occurrencesBetween returns the rule's occurrences from earliest to latest, as david's code and as
 // rrule-go give them, and nil where david's code reaches its limit on the rule or leaves rrule-go out.
 func occurrencesBetween(t *testing.T, text string, start, earliest, latest time.Time) (ours, theirs []time.Time) {
-	rule, err := readRecurrenceRule(text, start.Location())
+	rule, err := readRecurrenceRule(text, utcLayout)
 	option, theirError := rrule.StrToROption(text)
 	if err != nil || theirError != nil {
 		t.Fatalf("%s read as %v, and rrule-go read %v", text, err, theirError)
@@ -270,14 +270,14 @@ func TestRecurrenceFollowsRFC5545(t *testing.T) {
 		{"20260102T090000", "FREQ=YEARLY;BYWEEKNO=53;BYDAY=FR;COUNT=2", "20270101T090000 20321231T090000"},
 		// 2026 has 53 weeks and 2027 has 52, and the last week of each starts on a Monday in December.
 		{"20260105T090000", "FREQ=YEARLY;BYWEEKNO=-1;BYDAY=MO;COUNT=2", "20261228T090000 20271227T090000"},
-		// An UNTIL without Z is a local time of the start's zone, and an occurrence at that time is the last.
-		{"20260105T090000", "FREQ=DAILY;UNTIL=20260107T090000", "20260105T090000 20260106T090000 20260107T090000"},
+		// 09:00 in New York is 14:00 UTC in January, and an occurrence at the time of UNTIL is the last.
+		{"20260105T090000", "FREQ=DAILY;UNTIL=20260107T140000Z", "20260105T090000 20260106T090000 20260107T090000"},
 	} {
 		start, err := readTime(tested.start, newYork)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rule, err := readRecurrenceRule(tested.rule, newYork)
+		rule, err := readRecurrenceRule(tested.rule, utcLayout)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,8 +299,26 @@ func TestRecurrenceFollowsRFC5545(t *testing.T) {
 		"FREQ=DAILY;BYMONTH=13", "FREQ=DAILY;BYMONTHDAY=0", "FREQ=DAILY;BYDAY=XX", "FREQ=DAILY;RSCALE=GREGORIAN", "FREQ=DAILY;UNTIL=soon",
 		"FREQ=YEARLY;BYWEEKNO=2;BYDAY=1MO", "FREQ=WEEKLY;BYMONTHDAY=1", "FREQ=DAILY;BYYEARDAY=1", "FREQ=WEEKLY;BYYEARDAY=1", "FREQ=MONTHLY;BYYEARDAY=1",
 		"FREQ=DAILY;BYSETPOS=1", "FREQ=DAILY;FREQ=DAILY", "FREQ=DAILY;BYHOUR=1;BYHOUR=2", "FREQ=DAILY;INTERVAL=1;INTERVAL=2"} {
-		if rule, err := readRecurrenceRule(text, time.UTC); err == nil {
+		if rule, err := readRecurrenceRule(text, utcLayout); err == nil {
 			t.Errorf("%q read as %+v", text, rule)
+		}
+	}
+	for _, tested := range []struct {
+		startLayout, rule string
+		accepted          bool
+	}{
+		{dateLayout, "FREQ=DAILY;UNTIL=20260107", true},
+		{dateLayout, "FREQ=DAILY;UNTIL=20260107T090000", false},
+		{dateLayout, "FREQ=DAILY;UNTIL=20260107T090000Z", false},
+		{localLayout, "FREQ=DAILY;UNTIL=20260107", false},
+		{localLayout, "FREQ=DAILY;UNTIL=20260107T090000", true},
+		{localLayout, "FREQ=DAILY;UNTIL=20260107T090000Z", false},
+		{utcLayout, "FREQ=DAILY;UNTIL=20260107", false},
+		{utcLayout, "FREQ=DAILY;UNTIL=20260107T090000", false},
+		{utcLayout, "FREQ=DAILY;UNTIL=20260107T090000Z", true},
+	} {
+		if rule, err := readRecurrenceRule(tested.rule, tested.startLayout); (err == nil) != tested.accepted {
+			t.Errorf("%s beside a start of the layout %s read as %+v and %v", tested.rule, tested.startLayout, rule, err)
 		}
 	}
 }

@@ -23,15 +23,18 @@ func localTime(fields time.Time, location *time.Location) time.Time {
 	return first.In(location)
 }
 
+// A DATE, a DATE-TIME in UTC, and a DATE-TIME that is a local time have these layouts.
+const dateLayout, utcLayout, localLayout = "20060102", "20060102T150405Z", "20060102T150405"
+
 // readTime reads a DATE as its midnight in UTC, a DATE-TIME with Z as UTC, and any other DATE-TIME as
 // a local time of the location.
 func readTime(text string, location *time.Location) (time.Time, error) {
-	for _, layout := range []string{"20060102", "20060102T150405Z"} {
+	for _, layout := range []string{dateLayout, utcLayout} {
 		if at, err := time.Parse(layout, text); err == nil {
 			return at, nil
 		}
 	}
-	fields, err := time.Parse("20060102T150405", text)
+	fields, err := time.Parse(localLayout, text)
 	return localTime(fields, location), err
 }
 
