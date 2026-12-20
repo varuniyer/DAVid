@@ -2,15 +2,6 @@
 
 david is a CalDAV and CardDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
-## What it serves
-
-- david serves calendars under `/calendars/<name>/` and address books under `/addressbooks/<name>/`, and a client finds both through `/.well-known/caldav`, `/.well-known/carddav`, or `/principal/`.
-- It answers OPTIONS, PROPFIND, PROPPATCH, MKCOL, MKCALENDAR, GET, HEAD, PUT, DELETE, COPY, MOVE, and REPORT, one request at a time.
-- A calendar takes events, tasks, and journals, or only the component types that its MKCALENDAR names.
-- COPY and MOVE take one object, and the destination is an object path in a collection of the same home.
-- Its reports are the calendar and address book queries, the two multigets, and `sync-collection` (RFC 6578), so a client fetches only what changed since its last sync. A sync with a limit takes that many of the earliest changes, and its token starts the next part. A request that names `calendar-data` or `address-data` gets each object's whole data.
-- A calendar query's time range follows RFC 4791 section 9.9 for events, tasks, and journals, and expands recurrences.
-
 ## Running it
 
 `david hash` reads a password from standard input and prints its PBKDF2-HMAC-SHA-256 hash with a new salt and 600,000 iterations, so the password stays out of every command line.
@@ -50,3 +41,7 @@ done
 ## Tests
 
 `go test` drives the server with the CalDAV and CardDAV clients of [go-webdav](https://github.com/emersion/go-webdav). It also checks david's code against other implementations on generated input. [go-ical](https://github.com/emersion/go-ical) reads the same calendar objects, times, and durations, [go-vcard](https://github.com/emersion/go-vcard) reads the same contacts, and [rrule-go](https://github.com/teambition/rrule-go) expands the same recurrence rules, which include the examples of RFC 5545. `client-tests/vdirsyncer.sh` syncs a directory with the server in both directions through [vdirsyncer](https://github.com/pimutils/vdirsyncer). `client-tests/python-caldav.sh` downloads the latest release of [python-caldav](https://github.com/python-caldav/caldav) and runs its server tests and its server checker against david. `client-tests/python-caldav.yaml` names the features that david leaves out, and the checker fails when david's answers differ from that list. The workflow runs both scripts.
+
+## Documentation
+
+- [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
