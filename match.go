@@ -80,6 +80,10 @@ func textMatches(test *element, value string) bool {
 	return matched != (test.Attributes["negate-condition"] == "yes")
 }
 
+var propertiesOfOtherTypes = []string{"ATTACH", "GEO", "PERCENT-COMPLETE", "PRIORITY", "COMPLETED", "DTEND", "DUE", "DTSTART", "DURATION", "FREEBUSY",
+	"TZOFFSETFROM", "TZOFFSETTO", "TZURL", "ATTENDEE", "ORGANIZER", "RECURRENCE-ID", "URL", "EXDATE", "RDATE", "RRULE", "REPEAT", "TRIGGER",
+	"CREATED", "DTSTAMP", "LAST-MODIFIED", "SEQUENCE"}
+
 // A candidate is one property of a component or one field of a card, which a prop-filter tests.
 // Its at is the time of a property whose value is a date or a date-time.
 type candidate struct {
@@ -237,8 +241,14 @@ func componentMatches(filter *element, subject *component, siblings []*component
 			}
 		case "prop-filter":
 			var candidates []candidate
-			for _, line := range subject.all(strings.ToUpper(test.Attributes["name"])) {
+			name := strings.ToUpper(test.Attributes["name"])
+			for _, line := range subject.all(name) {
 				tested := candidate{value: line.value, parameters: line.parameters}
+				// A VALUE parameter names the type of a value, and each other value has the type of its property.
+				if types := line.parameters["VALUE"]; slices.ContainsFunc(types, func(named string) bool { return strings.EqualFold(named, "TEXT") }) ||
+					(types == nil && !slices.Contains(propertiesOfOtherTypes, name)) {
+					tested.value = unescapeText(line.value)
+				}
 				if at, err := line.time(); err == nil {
 					tested.at = &at
 				}

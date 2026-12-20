@@ -121,7 +121,7 @@ func TestQueries(t *testing.T) {
 	store(t, url, [][2]string{
 		{"/calendars/tasks/", ""},
 		{"/calendars/tasks/due.ics", todo("due", "SUMMARY:Pay Rent\r\nDUE:20260310T170000Z\r\n")},
-		{"/calendars/tasks/open.ics", todo("open", "SUMMARY:someday\r\n")},
+		{"/calendars/tasks/open.ics", todo("open", "SUMMARY:someday\r\nDESCRIPTION:paint\\, sand\\nvarnish\r\nURL:http://example.org/a\\,b\r\n")},
 		{"/calendars/tasks/zoned.ics", todo("zoned", "SUMMARY:call\r\nDTSTART;TZID=America/Chicago:20260601T230000\r\n")},
 		{"/addressbooks/people/", ""},
 		{"/addressbooks/people/ada.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:ada\r\nFN:Ada Lovelace\r\nEMAIL;TYPE=work:ada@example.org\r\nEMAIL;TYPE=home:countess@example.net\r\nEND:VCARD\r\n"},
@@ -150,6 +150,9 @@ func TestQueries(t *testing.T) {
 		{"a property in a range", tasks(`<C:prop-filter name="DUE"><C:time-range start="20260310T000000Z" end="20260311T000000Z"/></C:prop-filter>`), due},
 		{"text in another case", tasks(`<C:prop-filter name="SUMMARY"><C:text-match>pay rent</C:text-match></C:prop-filter>`), due},
 		{"text under i;octet", tasks(`<C:prop-filter name="SUMMARY"><C:text-match collation="i;octet">pay rent</C:text-match></C:prop-filter>`), ""},
+		{"text with an escaped comma", tasks(`<C:prop-filter name="DESCRIPTION"><C:text-match>paint, sand</C:text-match></C:prop-filter>`), open},
+		{"text with an escaped line break", tasks("<C:prop-filter name=\"DESCRIPTION\"><C:text-match>sand\nvarnish</C:text-match></C:prop-filter>"), open},
+		{"a URI with a backslash", tasks(`<C:prop-filter name="URL"><C:text-match>a\,b</C:text-match></C:prop-filter>`), open},
 		{"a property that is absent", tasks(`<C:prop-filter name="DUE"><C:is-not-defined/></C:prop-filter>`), open + " " + zoned},
 		{"a component that is absent", tasks(`<C:comp-filter name="VALARM"><C:is-not-defined/></C:comp-filter>`), due + " " + open + " " + zoned},
 		{"no contact filter", people(``), ada + " " + alan},

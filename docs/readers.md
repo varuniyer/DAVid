@@ -7,7 +7,7 @@ david reads iCalendar (RFC 5545) and vCard (RFC 6350) content with its own code.
 - A line ends in CRLF or LF, and a line that starts with a space or a tab continues the line before it (RFC 5545 section 3.1). david skips an empty line.
 - A line holds a name, parameters that each follow a semicolon, and a value after the first colon outside double quotes. david reads the names of components, lines, and parameters in upper case, and it leaves a vCard group out of a line's name.
 - A parameter holds its values between commas after `=`. A value in double quotes may hold a colon, a semicolon, or a comma, and a comma, a semicolon, or a colon follows its closing quote. david keeps each parameter value as sent, so a caret escape of RFC 6868 stays in the value.
-- A line's value is the text after the colon as sent. david reads the escapes `\\`, `\,`, `\;`, `\n`, and `\N` of a TEXT value (RFC 5545 section 3.3.11) where it compares the UIDs of a PUT and where an address book query tests a field.
+- A line's value is the text after the colon as sent. david reads the escapes `\\`, `\,`, `\;`, `\n`, and `\N` of a TEXT value (RFC 5545 section 3.3.11) where it compares the UIDs of a PUT and where a query tests a property with text. An address book query reads them in every field. A calendar query reads them in a value whose VALUE parameter is TEXT and, where the property has no VALUE parameter, in every property but the ones to which RFC 5545 gives another type, such as URL, ATTENDEE, and RRULE.
 - Content is one component, which may hold other components. It starts with the component's BEGIN line and ends with its END line, and each END line names the open component.
 - The reader refuses content of any other form.
 
