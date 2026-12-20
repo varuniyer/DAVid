@@ -1,0 +1,3 @@
+# Storage
+
+Each event, task, or contact is one file in its collection's directory under the data directory, named by the last segment of the path that the client's PUT names. Each collection also holds `.david.json`, which records its name, description, color, and the change history that `sync-collection` reads. david replaces a file through a rename.

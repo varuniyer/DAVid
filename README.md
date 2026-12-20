@@ -13,10 +13,6 @@ david -data /var/lib/david -user me -password-hash password-hash
 
 david serves plain HTTP on `127.0.0.1:5232`, which `-listen` changes, and checks HTTP basic authentication on every request. Put a TLS server or a tunnel in front of it.
 
-## Storage
-
-Each event, task, or contact is one file in its collection's directory under the data directory, named by the last segment of the path that the client's PUT names. Each collection also holds `.david.json`, which records its name, description, color, and the change history that `sync-collection` reads. david replaces a file through a rename.
-
 ## Builds and releases
 
 david's binary is built from Go's standard library alone, and the GitHub workflow fails when the binary holds a package of another module. The tests alone import other modules. Each run of the workflow takes the newest version of every module before it tests or builds, and the workflow runs on each push to `main`. A request to GitHub's API also starts a run, and the [confined](https://github.com/varuniyer/confined) repository holds a template that sends one once a day. Go's checksum database checks each module it downloads. go.mod's `toolchain` line pins the Go release, which the workflow sets as `GOTOOLCHAIN`. The same build on your machine takes three commands:
@@ -45,3 +41,4 @@ done
 ## Documentation
 
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
+- [Storage](docs/storage.md) describes the files that david keeps under the data directory.
