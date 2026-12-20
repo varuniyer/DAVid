@@ -1,0 +1,32 @@
+# Readers
+
+david reads iCalendar (RFC 5545) and vCard (RFC 6350) content with its own code. This page states the forms that the code takes and the forms that it refuses. [Tests](tests.md) covers how the readings are tested.
+
+## Content Lines
+
+- A line ends in CRLF or LF, and a line that starts with a space or a tab continues the line before it (RFC 5545 section 3.1). david skips an empty line.
+- A line holds a name, parameters that each follow a semicolon, and a value after the first colon outside double quotes. david reads the names of components, lines, and parameters in upper case, and it leaves a vCard group out of a line's name.
+- A parameter holds its values between commas after `=`. A value in double quotes may hold a colon, a semicolon, or a comma, and a comma, a semicolon, or a colon follows its closing quote. david keeps each parameter value as sent, so a caret escape of RFC 6868 stays in the value.
+- A line's value is the text after the colon as sent. david reads the escapes `\\`, `\,`, `\;`, `\n`, and `\N` of a TEXT value (RFC 5545 section 3.3.11) where it compares the UIDs of a PUT and where an address book query tests a field.
+- Content is one component, which may hold other components. It starts with the component's BEGIN line and ends with its END line, and each END line names the open component.
+- The reader refuses content of any other form.
+
+## Objects
+
+A PUT answers 400 for content that the reader refuses and for an object of another form than these:
+
+- An address book object is a VCARD.
+- A calendar object is a VCALENDAR that holds one or more components beside its time zones, all of one type and with one UID, and that leaves the METHOD line to scheduling messages (RFC 4791 section 4.1).
+
+[Protocol](protocol.md) states the component types that a calendar takes.
+
+## Times
+
+- A DATE is its midnight in UTC. A DATE-TIME that ends in Z is in UTC. Any other DATE-TIME is a local time of the zone that the line's TZID names in the IANA time zone database, or of UTC on a line without TZID.
+- A local time that its zone has twice is the first of the two instants, and a local time that its zone skips is read with the offset before the gap (RFC 5545 section 3.3.5). In New York, 01:30 on 2026-11-01 is in daylight time, and 02:30 on 2026-03-08 is the instant of 03:30 daylight time.
+- A line with values between commas gives each value, and a PERIOD gives its start.
+- A time-range query logs and leaves out an object whose TZID the database lacks.
+
+## Durations
+
+A DURATION is an optional sign, `P`, and one or more counts that each precede `W`, `D`, `H`, `M`, or `S`, as in `P1W`, `-PT15M`, and `P1DT2H30M` (RFC 5545 section 3.3.6). david refuses any other form.

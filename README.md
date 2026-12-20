@@ -27,6 +27,7 @@ You need Go and a checkout of this repository.
 
 - [Running](docs/running.md) covers the password hash, the flags, and the address that david serves.
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
+- [Readers](docs/readers.md) states the iCalendar and vCard forms, times, and durations that david reads and refuses.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.
 - [Builds and Releases](docs/builds.md) covers the workflow, the modules it takes, and what a release holds.
 - [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
