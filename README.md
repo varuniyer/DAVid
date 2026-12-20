@@ -25,15 +25,6 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false
 
 A release holds a static binary for Linux on arm64 and on amd64, the go.mod and go.sum that its build resolved, and a build provenance attestation for all four files. A checkout of the release's tag with those two files in place of its own builds the same binaries under the build command above, with `GOOS=linux`, `GOARCH` set to the architecture, and `GOTOOLCHAIN` set to go.mod's toolchain.
 
-`system-calls/arm64` and `system-calls/amd64` list the system calls that david's code reaches on each architecture, as the `go-operations` command of [confined](https://github.com/varuniyer/confined) prints them. The workflow prints both lists again after it updates the modules and fails with the difference when one has changed. A module update that makes david reach a new system call therefore waits for a commit that changes the list, and its diff shows which calls arrived. With a checkout of confined beside david's, these commands write the lists:
-
-```
-(cd ../confined/generator && go install ./go-operations)
-for architecture in arm64 amd64; do
-    CGO_ENABLED=0 GOARCH=$architecture "$(go env GOPATH)/bin/go-operations" . > system-calls/$architecture
-done
-```
-
 ## Tests
 
 `go test` drives the server with the CalDAV and CardDAV clients of [go-webdav](https://github.com/emersion/go-webdav). It also checks david's code against other implementations on generated input. [go-ical](https://github.com/emersion/go-ical) reads the same calendar objects, times, and durations, [go-vcard](https://github.com/emersion/go-vcard) reads the same contacts, and [rrule-go](https://github.com/teambition/rrule-go) expands the same recurrence rules, which include the examples of RFC 5545. `client-tests/vdirsyncer.sh` syncs a directory with the server in both directions through [vdirsyncer](https://github.com/pimutils/vdirsyncer). `client-tests/python-caldav.sh` downloads the latest release of [python-caldav](https://github.com/python-caldav/caldav) and runs its server tests and its server checker against david. `client-tests/python-caldav.yaml` names the features that david leaves out, and the checker fails when david's answers differ from that list. The workflow runs both scripts.
@@ -42,3 +33,4 @@ done
 
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.
+- [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
