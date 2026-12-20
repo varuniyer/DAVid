@@ -268,6 +268,8 @@ func TestRecurrenceFollowsRFC5545(t *testing.T) {
 		{"20260105T090000", "FREQ=SECONDLY;BYMONTH=6;COUNT=2", "20260601T000000 20260601T000001"},
 		// Week 53 of 2026 runs from 2026-12-28 to 2027-01-03, and 2032 is the next year with a week 53.
 		{"20260102T090000", "FREQ=YEARLY;BYWEEKNO=53;BYDAY=FR;COUNT=2", "20270101T090000 20321231T090000"},
+		// 2026 has 53 weeks and 2027 has 52, and the last week of each starts on a Monday in December.
+		{"20260105T090000", "FREQ=YEARLY;BYWEEKNO=-1;BYDAY=MO;COUNT=2", "20261228T090000 20271227T090000"},
 		// An UNTIL without Z is a local time of the start's zone, and an occurrence at that time is the last.
 		{"20260105T090000", "FREQ=DAILY;UNTIL=20260107T090000", "20260105T090000 20260106T090000 20260107T090000"},
 	} {
