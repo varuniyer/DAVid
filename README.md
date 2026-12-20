@@ -10,7 +10,7 @@ You need Go and a checkout of this repository.
    ```
    go build -o david .
    ```
-2. Run `david hash`, type a password, and press Enter:
+2. Run `david hash`, type a password at its prompt, which hides the typed characters, and press Enter:
    ```
    ./david hash > password-hash
    ```

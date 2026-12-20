@@ -1,5 +1,6 @@
 // The david command serves one user's calendars and address books over CalDAV and CardDAV, from files
-// under a data directory. "david hash" reads a password from standard input and prints its hash.
+// under a data directory. "david hash" prints the hash of a password that it reads from a terminal
+// whose echo it turns off.
 package main
 
 import (
@@ -9,9 +10,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+	"unsafe"
 )
 
 // A server's mutex admits one request at a time, so each request reads and writes the files alone.
@@ -24,7 +28,40 @@ type server struct {
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "hash" {
-		password, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		var settings syscall.Termios
+		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&settings))); errno != 0 {
+			log.Fatal("Standard input must be a terminal, because \"david hash\" reads the password there with the echo off.")
+		}
+		// A signal waits in the channel until the terminal has its settings again.
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+		withoutEcho := settings
+		withoutEcho.Lflag &^= syscall.ECHO
+		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TCSETS, uintptr(unsafe.Pointer(&withoutEcho))); errno != 0 {
+			log.Fatal(errno)
+		}
+		fmt.Fprint(os.Stderr, "Password: ")
+		lines := make(chan string, 1)
+		go func() {
+			line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+			lines <- line
+		}()
+		var password string
+		var received os.Signal
+		select {
+		case password = <-lines:
+		case received = <-signals:
+		}
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TCSETS, uintptr(unsafe.Pointer(&settings)))
+		// The typed line end stays hidden while the echo is off, so standard error gets one here.
+		fmt.Fprintln(os.Stderr)
+		if received != nil {
+			log.Fatalf("The signal %q ended \"david hash\" before it read a password.", received)
+		}
+		if errno != 0 {
+			log.Fatal(errno)
+		}
+		signal.Stop(signals)
 		// The count is OWASP's for PBKDF2-HMAC-SHA-256.
 		hash, err := hashPassword(strings.TrimRight(password, "\r\n"), 600000, randomBytes(16))
 		if err != nil {
