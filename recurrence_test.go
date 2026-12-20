@@ -266,6 +266,10 @@ func TestRecurrenceFollowsRFC5545(t *testing.T) {
 		// February ends on day 28 or 29, and June's seconds are five months after the start.
 		{"20260105T090000", "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", "The recurrence rule takes more periods than a query follows."},
 		{"20260105T090000", "FREQ=SECONDLY;BYMONTH=6;COUNT=2", "20260601T000000 20260601T000001"},
+		// Week 53 of 2026 runs from 2026-12-28 to 2027-01-03, and 2032 is the next year with a week 53.
+		{"20260102T090000", "FREQ=YEARLY;BYWEEKNO=53;BYDAY=FR;COUNT=2", "20270101T090000 20321231T090000"},
+		// An UNTIL without Z is a local time of the start's zone, and an occurrence at that time is the last.
+		{"20260105T090000", "FREQ=DAILY;UNTIL=20260107T090000", "20260105T090000 20260106T090000 20260107T090000"},
 	} {
 		start, err := readTime(tested.start, newYork)
 		if err != nil {

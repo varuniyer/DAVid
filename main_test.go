@@ -125,7 +125,7 @@ func TestQueries(t *testing.T) {
 		{"/calendars/tasks/zoned.ics", todo("zoned", "SUMMARY:call\r\nDTSTART;TZID=America/Chicago:20260601T230000\r\n")},
 		{"/addressbooks/people/", ""},
 		{"/addressbooks/people/ada.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:ada\r\nFN:Ada Lovelace\r\nEMAIL;TYPE=work:ada@example.org\r\nEMAIL;TYPE=home:countess@example.net\r\nEND:VCARD\r\n"},
-		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nEND:VCARD\r\n"},
+		{"/addressbooks/people/alan.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:alan\r\nFN:Alan Turing\r\nNOTE:codes\\, machines\r\nEND:VCARD\r\n"},
 	})
 	tasks := func(filter string) string {
 		paths, _ := report(t, url+"/calendars/tasks/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
@@ -157,6 +157,7 @@ func TestQueries(t *testing.T) {
 		{"the second EMAIL field", people(`<C:filter><C:prop-filter name="EMAIL"><C:text-match match-type="ends-with">EXAMPLE.NET</C:text-match></C:prop-filter></C:filter>`), ada},
 		{"a parameter of a field", people(`<C:filter><C:prop-filter name="EMAIL"><C:param-filter name="TYPE"><C:text-match>home</C:text-match></C:param-filter></C:prop-filter></C:filter>`), ada},
 		{"both filters under allof", people(`<C:filter test="allof"><C:prop-filter name="FN"><C:text-match>a</C:text-match></C:prop-filter><C:prop-filter name="EMAIL"><C:is-not-defined/></C:prop-filter></C:filter>`), alan},
+		{"a field with an escaped comma", people(`<C:filter><C:prop-filter name="NOTE"><C:text-match match-type="equals">codes, machines</C:text-match></C:prop-filter></C:filter>`), alan},
 		{"a negated match", people(`<C:filter><C:prop-filter name="FN"><C:text-match negate-condition="yes">turing</C:text-match></C:prop-filter></C:filter>`), ada},
 	} {
 		if query.got != query.want {
@@ -186,18 +187,27 @@ func TestRecurringEvents(t *testing.T) {
 		{"/calendars/work/moved.ics", recurring(dailyEvent, "RECURRENCE-ID;TZID=Europe/Berlin:20260106T090000\r\nDTSTART;TZID=Europe/Berlin:20260113T150000\r\nDURATION:PT1H\r\n")},
 		{"/calendars/work/allday.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;UNTIL=20260119\r\n")},
 		{"/calendars/work/endless.ics", recurring("DTSTART:20260105T080000Z\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30\r\n")},
+		{"/calendars/work/second.ics", recurring(dailyEvent + "RRULE:FREQ=DAILY;COUNT=30\r\n")},
+		{"/calendars/work/future.ics", recurring(dailyEvent, "RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=Europe/Berlin:20260106T090000\r\nDTSTART;TZID=Europe/Berlin:20260106T150000\r\nDURATION:PT1H\r\n")},
+		{"/calendars/work/period.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRDATE;VALUE=PERIOD:20260120T080000Z/20260120T200000Z\r\n")},
+		{"/calendars/work/tuesdays.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=2\r\n")},
+		{"/calendars/work/refused.ics", recurring("DTSTART:20260105T080000Z\r\nRRULE:FREQ=DAILY;COUNT=0\r\n")},
+		{"/calendars/work/zone.ics", recurring("DTSTART;TZID=Nowhere/City:20260105T090000\r\n")},
 	})
-	// 09:00 in Berlin is 08:00 UTC in January. A query leaves out the object whose rule reaches its limit.
+	// 09:00 in Berlin is 08:00 UTC in January. Past their starts, a query leaves out the object whose rule
+	// reaches its limit and the one whose rule has COUNT=0. It always leaves out the object of an unknown TZID.
 	for _, query := range []struct{ name, timeRange, want string }{
-		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added plain"},
+		{"the hour of the starts", `start="20260105T080000Z" end="20260105T090000Z"`, "added allday endless excepted future moved period plain refused second tuesdays"},
+		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added plain second tuesdays"},
 		{"the hour before Tuesday's occurrence", `start="20260106T070000Z" end="20260106T080000Z"`, ""},
-		{"the last minute of Friday's occurrence", `start="20260109T085900Z" end="20260109T120000Z"`, "added excepted moved plain"},
+		{"the last minute of Friday's occurrence", `start="20260109T085900Z" end="20260109T120000Z"`, "added excepted future moved plain second"},
 		{"the day after the last occurrence", `start="20260110T000000Z" end="20260111T000000Z"`, ""},
 		{"the time that the replacement has", `start="20260113T140000Z" end="20260113T150000Z"`, "moved"},
-		{"the added date", `start="20260120T000000Z" end="20260121T000000Z"`, "added"},
+		{"the added date", `start="20260120T000000Z" end="20260121T000000Z"`, "added period"},
+		{"the third hour of the added period", `start="20260120T100000Z" end="20260120T110000Z"`, ""},
 		{"the third Monday", `start="20260119T120000Z" end="20260119T130000Z"`, "allday"},
 		{"the fourth Monday", `start="20260126T000000Z" end="20260127T000000Z"`, ""},
-		{"every time from Friday on", `start="20260109T090000Z"`, "added allday moved"},
+		{"every time from Friday on", `start="20260109T090000Z"`, "added allday moved period tuesdays"},
 	} {
 		got, _ := report(t, url+"/calendars/work/", `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop>
 			<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range `+query.timeRange+`/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>`)
@@ -478,6 +488,7 @@ func TestAddressBook(t *testing.T) {
 
 func TestRefusals(t *testing.T) {
 	url, _ := start(t)
+	calendarOf := func(lines string) string { return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + lines + "END:VCALENDAR\r\n" }
 	request, _ := http.NewRequest("PROPFIND", url+"/", nil)
 	request.SetBasicAuth("tester", "wrong")
 	response, err := http.DefaultClient.Do(request)
@@ -504,6 +515,15 @@ func TestRefusals(t *testing.T) {
 		{"MKCOL", "/addressbooks/people/", "", http.StatusMethodNotAllowed},
 		{"PUT", "/addressbooks/people/a.vcf", todo("misplaced", ""), http.StatusBadRequest},
 		{"PUT", "/addressbooks/people/", "", http.StatusMethodNotAllowed},
+		{"MKCOL", "/calendars/work/", "", http.StatusCreated},
+		{"PUT", "/calendars/work/card.ics", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:card\r\nFN:Ada\r\nEND:VCARD\r\n", http.StatusBadRequest},
+		{"PUT", "/calendars/work/types.ics", calendarOf("BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:a\r\nEND:VTODO\r\n"), http.StatusBadRequest},
+		{"PUT", "/calendars/work/uids.ics", calendarOf("BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nEND:VEVENT\r\n"), http.StatusBadRequest},
+		{"PUT", "/calendars/work/nameless.ics", calendarOf("BEGIN:VEVENT\r\nSUMMARY:a\r\nEND:VEVENT\r\n"), http.StatusBadRequest},
+		{"PUT", "/calendars/work/message.ics", calendarOf("METHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\n"), http.StatusBadRequest},
+		{"PUT", "/calendars/work/zone.ics", calendarOf("BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nEND:VTIMEZONE\r\n"), http.StatusBadRequest},
+		{"PUT", "/calendars/work/after.ics", calendarOf("BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\n") + "SUMMARY:after\r\n", http.StatusBadRequest},
+		{"PUT", "/calendars/work/taken.ics", calendarOf("BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\\,b\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a,b\r\nEND:VEVENT\r\n"), http.StatusCreated},
 		{"GET", "/addressbooks/people/absent.vcf", "", http.StatusNotFound},
 		{"REPORT", "/addressbooks/people/", "", http.StatusBadRequest},
 		{"REPORT", "/addressbooks/people/", `<D:expand-property xmlns:D="DAV:"/>`, http.StatusForbidden},

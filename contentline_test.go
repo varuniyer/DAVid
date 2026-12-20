@@ -158,3 +158,11 @@ func TestReaderRefusesMalformedContent(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderKeepsValuesAsSent(t *testing.T) {
+	read, err := readComponent([]byte("begin:vcard\nitem1.tel;type=\"a,b\";cn=x^'y^n:1\\,2\n \t3\n\nEND:VCARD"))
+	want := contentLine{name: "TEL", parameters: map[string][]string{"TYPE": {"a,b"}, "CN": {"x^'y^n"}}, value: `1\,2` + "\t3"}
+	if err != nil || read.name != "VCARD" || len(read.lines) != 1 || !reflect.DeepEqual(read.lines[0], want) {
+		t.Errorf("the reader gave %+v, %v", read, err)
+	}
+}
