@@ -2,21 +2,32 @@
 
 david is a CalDAV and CardDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
-## Running it
+## Quickstart
 
-`david hash` reads a password from standard input and prints its PBKDF2-HMAC-SHA-256 hash with a new salt and 600,000 iterations, so the password stays out of every command line.
+You need Go and a checkout of this repository.
 
-```
-david hash > password-hash
-david -data /var/lib/david -user me -password-hash password-hash
-```
-
-david serves plain HTTP on `127.0.0.1:5232`, which `-listen` changes, and checks HTTP basic authentication on every request. Put a TLS server or a tunnel in front of it.
+1. Build the binary with Go's defaults (see [Builds and Releases](docs/builds.md) for the workflow's build):
+   ```
+   go build -o david .
+   ```
+2. Run `david hash`, type a password, and press Enter:
+   ```
+   ./david hash > password-hash
+   ```
+3. Start the server with a data directory and a user name (see [Running](docs/running.md)):
+   ```
+   ./david -data data -user me -password-hash password-hash
+   ```
+4. In another terminal, ask for the principal, and type the password when curl asks. The answer is a multistatus that names `/principal/`. A CalDAV or CardDAV client takes the same address, user name, and password (see [Protocol](docs/protocol.md)):
+   ```
+   curl --user me --request PROPFIND --header 'Depth: 0' http://127.0.0.1:5232/principal/
+   ```
 
 ## Documentation
 
+- [Running](docs/running.md) covers the password hash, the flags, and the address that david serves.
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.
-- [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
 - [Builds and Releases](docs/builds.md) covers the workflow, the modules it takes, and what a release holds.
+- [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
 - [Tests](docs/tests.md) covers the Go tests, the implementations they compare david with, and the two client tests.
