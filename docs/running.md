@@ -1,6 +1,6 @@
 # Running
 
-`david hash` prompts on standard error, turns the terminal's echo off, reads a password from standard input up to the end of the first line, and gives the terminal its settings back, also when a signal ends it. It prints the password's PBKDF2-HMAC-SHA-256 hash with a new salt and 600,000 iterations. It stops with an error when standard input is another type of file than a terminal, so the password stays out of every command line, file, and pipe.
+`david hash` prompts on standard error, turns the terminal's echo off, reads a password from standard input up to the end of the first line, and gives the terminal its settings back, also when a signal ends it. At Ctrl-Z it gives the settings back before it stops, and when the shell continues it, it turns the echo off and prompts again. It prints the password's PBKDF2-HMAC-SHA-256 hash with a new salt and 600,000 iterations. It stops with an error when standard input is another type of file than a terminal, so the password stays out of every command line, file, and pipe.
 
 ```
 david hash > password-hash
