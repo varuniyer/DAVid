@@ -22,10 +22,10 @@ A PUT answers 400 for content that the reader refuses and for an object of anoth
 
 ## Times
 
+- The values of a line have the type that its VALUE parameter names, which is DATE, DATE-TIME, or PERIOD, and they are DATE-TIME values on a line without the parameter (RFC 5545 section 3.3). A date such as `20260105` stands under `VALUE=DATE` alone. A line with values between commas gives each value, and a PERIOD gives its start.
 - A DATE is its midnight in UTC. A DATE-TIME that ends in Z is in UTC. Any other DATE-TIME is a local time of the zone that the line's TZID names in the IANA time zone database, or of UTC on a line without TZID.
 - A local time that its zone has twice is the first of the two instants, and a local time that its zone skips is read with the offset before the gap (RFC 5545 section 3.3.5). In New York, 01:30 on 2026-11-01 is in daylight time, and 02:30 on 2026-03-08 is the instant of 03:30 daylight time.
-- A line with values between commas gives each value, and a PERIOD gives its start.
-- A time-range query logs and leaves out an object whose TZID the database lacks.
+- A time-range query logs and leaves out an object that holds a time of another form or a TZID that the database lacks.
 
 ## Durations
 

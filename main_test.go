@@ -195,6 +195,7 @@ func TestRecurringEvents(t *testing.T) {
 		{"/calendars/work/period.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRDATE;VALUE=PERIOD:20260120T080000Z/20260120T200000Z\r\n")},
 		{"/calendars/work/tuesdays.ics", recurring("DTSTART:20260105T080000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=2\r\n")},
 		{"/calendars/work/refused.ics", recurring("DTSTART:20260105T080000Z\r\nRRULE:FREQ=DAILY;COUNT=0\r\n")},
+		{"/calendars/work/bare.ics", recurring("DTSTART:20260105\r\nDTEND:20260106\r\n")},
 		{"/calendars/work/hours.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;BYHOUR=9;COUNT=2\r\n")},
 		{"/calendars/work/local.ics", recurring("DTSTART:20260105T080000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;UNTIL=20260106T080000\r\n")},
 		{"/calendars/work/untildated.ics", recurring("DTSTART;VALUE=DATE:20260105\r\nRRULE:FREQ=WEEKLY;UNTIL=20260119T000000Z\r\n")},
@@ -203,7 +204,7 @@ func TestRecurringEvents(t *testing.T) {
 	})
 	// 09:00 in Berlin is 08:00 UTC in January. Past their starts, a query leaves out the object whose rule
 	// reaches its limit, the one whose rule has COUNT=0, and the two whose UNTIL has another form than
-	// their start. It always leaves out the object of an unknown TZID.
+	// their start. It always leaves out the object of an unknown TZID and the one whose dates lack VALUE=DATE.
 	for _, query := range []struct{ name, timeRange, want string }{
 		{"the hour of the starts", `start="20260105T080000Z" end="20260105T090000Z"`, "added allday endless excepted future hours local moved period plain refused second tuesdays untildated untillocal"},
 		{"Tuesday's occurrence", `start="20260106T080000Z" end="20260106T090000Z"`, "added local plain second tuesdays"},

@@ -159,7 +159,7 @@ func componentMatches(filter *element, subject *component, siblings []*component
 						return false, err
 					}
 					times[name] = at
-					startIsDate = startIsDate || (name == "DTSTART" && slices.Contains(line.parameters["VALUE"], "DATE"))
+					startIsDate = startIsDate || (name == "DTSTART" && line.valueParameter() == "DATE")
 				}
 			}
 			start, hasStart := times["DTSTART"]

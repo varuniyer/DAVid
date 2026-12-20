@@ -37,6 +37,7 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 				line := contentLine{value: naive.Format(layout), parameters: map[string][]string{}}
 				theirs := ical.Prop{Name: "DTSTART", Value: line.value, Params: ical.Params{}}
 				if layout == "20060102" {
+					line.parameters["VALUE"] = []string{"DATE"}
 					theirs.Params.Set("VALUE", "DATE")
 				}
 				if zone != "" {
@@ -53,6 +54,39 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, at, err, their, theirError)
 				}
 			}
+		}
+	}
+	// Both readers refuse a value of another type than its line's VALUE parameter names.
+	for _, tested := range []struct{ value, parameter string }{
+		{"20260105", ""}, {"20260105", "DATE-TIME"}, {"20260105T090000", "DATE"}, {"20260105T090000Z", "DATE"},
+	} {
+		line := contentLine{name: "DTSTART", value: tested.value, parameters: map[string][]string{}}
+		theirs := ical.Prop{Name: "DTSTART", Value: tested.value, Params: ical.Params{}}
+		if tested.parameter != "" {
+			line.parameters["VALUE"] = []string{tested.parameter}
+			theirs.Params.Set("VALUE", tested.parameter)
+		}
+		at, err := line.time()
+		their, theirError := theirs.DateTime(time.UTC)
+		if err == nil || theirError == nil {
+			t.Errorf("%s of the type %q read as %v, %v and go-ical read %v, %v", tested.value, tested.parameter, at, err, their, theirError)
+		}
+	}
+	// A list holds values of one type, and a period stands under VALUE=PERIOD.
+	for _, tested := range []struct {
+		value, parameter string
+		count            int
+	}{
+		{"20260105,20260106", "DATE", 2}, {"20260105T090000Z,20260106T090000", "", 2}, {"20260105T090000Z/PT1H,20260106T090000Z/20260106T100000Z", "PERIOD", 2},
+		{"20260105,20260106T090000Z", "DATE", 0}, {"20260105T090000Z,20260106", "", 0}, {"20260105T090000Z/PT1H", "", 0}, {"20260105/P1D", "PERIOD", 0},
+		{"20260105T090000Z", "PERIOD", 0}, {"20260105T090000Z", "TEXT", 0},
+	} {
+		line := contentLine{name: "RDATE", value: tested.value, parameters: map[string][]string{}}
+		if tested.parameter != "" {
+			line.parameters["VALUE"] = []string{tested.parameter}
+		}
+		if times, err := line.times(); len(times) != tested.count || (err == nil) != (tested.count > 0) {
+			t.Errorf("%s of the type %q read as %v, %v", tested.value, tested.parameter, times, err)
 		}
 	}
 	t.Logf("%d times agree with go-ical", compared)

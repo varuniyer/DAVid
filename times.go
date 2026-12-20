@@ -26,20 +26,24 @@ func localTime(fields time.Time, location *time.Location) time.Time {
 // A DATE, a DATE-TIME in UTC, and a DATE-TIME that is a local time have these layouts.
 const dateLayout, utcLayout, localLayout = "20060102", "20060102T150405Z", "20060102T150405"
 
-// readTime reads a DATE as its midnight in UTC, a DATE-TIME with Z as UTC, and any other DATE-TIME as
-// a local time of the location.
+// readTime takes the offset of a DATE-TIME without Z from the location.
 func readTime(text string, location *time.Location) (time.Time, error) {
-	for _, layout := range []string{dateLayout, utcLayout} {
-		if at, err := time.Parse(layout, text); err == nil {
-			return at, nil
-		}
+	if at, err := time.Parse(utcLayout, text); err == nil {
+		return at, nil
 	}
 	fields, err := time.Parse(localLayout, text)
 	return localTime(fields, location), err
 }
 
-// times reads the line's value as DATE and DATE-TIME values between commas, of which a PERIOD gives
-// its start. A local time is of the zone that TZID names, or of UTC without one.
+// valueParameter returns the VALUE parameter of a line that holds times, which is DATE-TIME on a line without one.
+func (line contentLine) valueParameter() string {
+	if named := line.parameters["VALUE"]; len(named) > 0 {
+		return strings.ToUpper(named[0])
+	}
+	return "DATE-TIME"
+}
+
+// times returns one time for each value between the line's commas.
 func (line contentLine) times() ([]time.Time, error) {
 	location := time.UTC
 	if zone := line.parameters["TZID"]; len(zone) > 0 {
@@ -50,8 +54,22 @@ func (line contentLine) times() ([]time.Time, error) {
 	}
 	var times []time.Time
 	for _, item := range strings.Split(line.value, ",") {
-		start, _, _ := strings.Cut(item, "/")
-		at, err := readTime(start, location)
+		var at time.Time
+		var err error
+		switch line.valueParameter() {
+		case "DATE":
+			at, err = time.Parse(dateLayout, item)
+		case "DATE-TIME":
+			at, err = readTime(item, location)
+		case "PERIOD":
+			start, end, _ := strings.Cut(item, "/")
+			at, err = readTime(start, location)
+			if _, endError := readTime(end, location); err == nil && endError != nil {
+				_, err = readDuration(end)
+			}
+		default:
+			err = fmt.Errorf("%s is a type without a time.", line.valueParameter())
+		}
 		if err != nil {
 			return nil, err
 		}
