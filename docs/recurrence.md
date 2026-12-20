@@ -11,7 +11,7 @@ A time range in a calendar query matches a component when one of the component's
 
 ## Rules
 
-A rule holds FREQ and may hold INTERVAL, one of COUNT and UNTIL, WKST, BYMONTH, BYWEEKNO, BYYEARDAY, BYMONTHDAY, BYDAY, BYHOUR, BYMINUTE, BYSECOND, and BYSETPOS (RFC 5545 section 3.3.10). Each number lies in its part's range. A BYDAY entry has an ordinal only under MONTHLY and YEARLY, and BYWEEKNO stands only under YEARLY. david refuses a rule of any other form.
+A rule holds FREQ and may hold INTERVAL, one of COUNT and UNTIL, WKST, BYMONTH, BYWEEKNO, BYYEARDAY, BYMONTHDAY, BYDAY, BYHOUR, BYMINUTE, BYSECOND, and BYSETPOS, each once (RFC 5545 section 3.3.10). Each number lies in its part's range. BYWEEKNO stands only under YEARLY. A BYDAY entry has an ordinal only under MONTHLY and under YEARLY without BYWEEKNO. BYMONTHDAY stands under every frequency but WEEKLY, and BYYEARDAY under YEARLY and under the frequencies shorter than DAILY. BYSETPOS stands only beside another BY part. david refuses a rule of any other form.
 
 - FREQ and INTERVAL give the rule's periods, counted from the period that holds the start. A week starts on the day that WKST names, which is Monday without WKST.
 - BYMONTH, BYWEEKNO, BYYEARDAY, BYMONTHDAY, and BYDAY select the days of a period, and a day is selected when it passes each of these parts that the rule holds. A negative number counts from the end of the month, the year, or the year's weeks.

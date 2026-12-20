@@ -57,15 +57,19 @@ type recurrenceRule struct {
 // readRecurrenceRule reads an RRULE value, whose UNTIL without Z is a local time of the location.
 func readRecurrenceRule(text string, location *time.Location) (recurrenceRule, error) {
 	rule := recurrenceRule{interval: 1, weekStart: time.Monday, lists: map[string][]int{}}
-	hasFrequency := false
 	invalid := fmt.Errorf("The recurrence rule %q has another form than RFC 5545 section 3.3.10 gives.", text)
+	seen := map[string]bool{}
 	for _, part := range strings.Split(strings.ToUpper(text), ";") {
 		name, value, _ := strings.Cut(part, "=")
+		if seen[name] {
+			return rule, invalid
+		}
+		seen[name] = true
 		number, err := strconv.Atoi(value)
 		limit, isList := listLimits[name]
 		switch {
 		case name == "FREQ" && slices.Contains(frequencies, value):
-			rule.frequency, hasFrequency = slices.Index(frequencies, value), true
+			rule.frequency = slices.Index(frequencies, value)
 		case name == "INTERVAL" && err == nil && number > 0:
 			rule.interval = number
 		case name == "COUNT" && err == nil && number > 0:
@@ -107,9 +111,11 @@ func readRecurrenceRule(text string, location *time.Location) (recurrenceRule, e
 			return rule, invalid
 		}
 	}
-	// RFC 5545 allows an ordinal in BYDAY under MONTHLY and YEARLY alone, and BYWEEKNO under YEARLY alone.
-	if !hasFrequency || (rule.count != nil && rule.until != nil) || (len(rule.lists["BYWEEKNO"]) > 0 && rule.frequency != yearly) ||
-		(rule.frequency < monthly && slices.ContainsFunc(rule.weekdays, func(listed ordinalWeekday) bool { return listed.ordinal != nil })) {
+	// docs/recurrence.md states the forms of a rule, and each test here is for a form outside them.
+	if !seen["FREQ"] || (seen["COUNT"] && seen["UNTIL"]) || (seen["BYWEEKNO"] && rule.frequency != yearly) ||
+		(seen["BYMONTHDAY"] && rule.frequency == weekly) || (seen["BYYEARDAY"] && rule.frequency >= daily && rule.frequency <= monthly) ||
+		(seen["BYSETPOS"] && len(rule.lists) == 1 && !seen["BYDAY"]) ||
+		((rule.frequency < monthly || seen["BYWEEKNO"]) && slices.ContainsFunc(rule.weekdays, func(listed ordinalWeekday) bool { return listed.ordinal != nil })) {
 		return rule, invalid
 	}
 	return rule, nil
