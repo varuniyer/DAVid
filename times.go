@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -65,24 +66,28 @@ func (line contentLine) time() (time.Time, error) {
 	return times[0], nil
 }
 
+// durationTime and durationForm are the grammar of RFC 5545 section 3.3.6, which docs/readers.md states.
+// Each group holds one count with its unit.
+const durationTime = `T(?:(\d+H)(?:(\d+M)(\d+S)?)?|(\d+M)(\d+S)?|(\d+S))`
+
+var durationForm = regexp.MustCompile(`^[+-]?P(?:(\d+W)|(\d+D)(?:` + durationTime + `)?|` + durationTime + `)$`)
+
 // readDuration reads a DURATION such as P1W, -PT15M, or P1DT2H30M.
 func readDuration(text string) (time.Duration, error) {
-	rest, isDuration := strings.CutPrefix(strings.TrimLeft(text, "+-"), "P")
-	isDuration = isDuration && strings.TrimPrefix(rest, "T") != ""
-	units := map[byte]time.Duration{'W': 7 * 24 * time.Hour, 'D': 24 * time.Hour, 'H': time.Hour, 'M': time.Minute, 'S': time.Second}
-	var total time.Duration
-	for rest = strings.TrimPrefix(rest, "T"); rest != ""; rest = strings.TrimPrefix(rest, "T") {
-		digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
-		count, err := strconv.Atoi(rest[:digits])
-		if err != nil || digits == len(rest) || units[rest[digits]] == 0 {
-			isDuration = false
-			break
-		}
-		total += time.Duration(count) * units[rest[digits]]
-		rest = rest[digits+1:]
-	}
-	if !isDuration {
+	counts := durationForm.FindStringSubmatch(text)
+	if counts == nil {
 		return 0, fmt.Errorf("%q is a duration of another form than P1DT2H30M.", text)
+	}
+	lengths := map[byte]time.Duration{'W': 7 * 24 * time.Hour, 'D': 24 * time.Hour, 'H': time.Hour, 'M': time.Minute, 'S': time.Second}
+	var total time.Duration
+	for _, counted := range counts[1:] {
+		if counted != "" {
+			count, err := strconv.Atoi(counted[:len(counted)-1])
+			if err != nil {
+				return 0, err
+			}
+			total += time.Duration(count) * lengths[counted[len(counted)-1]]
+		}
 	}
 	if strings.HasPrefix(text, "-") {
 		total = -total

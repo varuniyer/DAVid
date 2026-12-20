@@ -67,6 +67,10 @@ func TestDurationsAgreeWithGoICal(t *testing.T) {
 			text += string(rune('0'+random.Intn(10))) + "D"
 		}
 		if clock := random.Intn(8); clock > 0 {
+			// 5 stands for hours and seconds, a form outside the grammar, and 7 adds the minutes.
+			if clock == 5 {
+				clock = 7
+			}
 			text += "T"
 			for index, unit := range "HMS" {
 				if clock&(1<<index) != 0 {
@@ -85,7 +89,7 @@ func TestDurationsAgreeWithGoICal(t *testing.T) {
 			t.Fatalf("%s read as %v, %v and go-ical read %v, %v", text, duration, err, their, theirError)
 		}
 	}
-	for _, text := range []string{"", "1D", "P", "PT", "P1", "P1X", "PD"} {
+	for _, text := range []string{"", "1D", "P", "PT", "P1", "P1X", "PD", "P1H", "PT1D", "P1DT", "PT1H30S", "PT1M1H", "PT1H1H", "P1W1D", "P1WT1H", "P1D1D", "P-1D", "PT1.5H", "P1D "} {
 		if duration, err := readDuration(text); err == nil {
 			t.Errorf("%q read as %v", text, duration)
 		}

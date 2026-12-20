@@ -29,4 +29,4 @@ A PUT answers 400 for content that the reader refuses and for an object of anoth
 
 ## Durations
 
-A DURATION is an optional sign, `P`, and one or more counts that each precede `W`, `D`, `H`, `M`, or `S`, as in `P1W`, `-PT15M`, and `P1DT2H30M` (RFC 5545 section 3.3.6). david refuses any other form.
+A DURATION is an optional sign, `P`, and weeks, days, or a time, as in `P1W`, `-PT15M`, and `P1DT2H30M` (RFC 5545 section 3.3.6). Weeks stand alone, and a time may follow days. A time is `T` and hours, minutes, or seconds, where minutes may follow hours and seconds may follow minutes. david refuses any other form.
