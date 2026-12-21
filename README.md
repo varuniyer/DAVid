@@ -33,4 +33,4 @@ You need Go and a checkout of this repository.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.
 - [Builds and Releases](docs/builds.md) covers the workflow, the modules it takes, and what a release holds.
 - [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
-- [Tests](docs/tests.md) covers the Go tests, the implementations they compare david with, and the two client tests.
+- [Tests](docs/tests.md) covers the Go tests, the implementations they compare david with, and the three client tests.

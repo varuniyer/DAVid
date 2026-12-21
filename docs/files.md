@@ -11,4 +11,4 @@ david serves a tree of ordinary files under `/files/`, for a WebDAV client such 
 - david stores a file with the modification time of its upload and ignores the `X-OC-Mtime` header, so rclone's WebDAV remote takes `vendor = other`, which compares sizes alone.
 - The tree's requests run outside the server's mutex, so a large transfer leaves the calendar requests free, and they take a file of any size that the disk holds. A write that fills the disk answers 507.
 
-An rclone remote for the tree takes the URL `http://127.0.0.1:5232/files`, the user's name and password, and `vendor = other`.
+An rclone remote for the tree takes the URL `http://127.0.0.1:5232/files`, the user's name and password, and `vendor = other`. [Tests](tests.md) describes `client-tests/rclone.sh`, which syncs through such a remote.
