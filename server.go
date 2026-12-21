@@ -46,6 +46,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, principalPath, http.StatusMovedPermanently)
 		return
 	}
+	if isFilesPath(r.URL.Path) {
+		s.serveFiles(w, r)
+		return
+	}
 	target, isResource := resolve(r.URL.Path)
 	if !isResource {
 		fail(w, fs.ErrNotExist)

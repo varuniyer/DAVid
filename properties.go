@@ -184,6 +184,18 @@ func knownProperty(name xml.Name) *property {
 	return nil
 }
 
+// propertyResponse answers for the path with the properties found under 200 and, where any are missing, those under 404.
+func propertyResponse(path string, found, missing *element) *element {
+	answer := dav("response", href(path))
+	if len(found.Children) > 0 || len(missing.Children) == 0 {
+		answer.Children = append(answer.Children, dav("propstat", found, status(http.StatusOK)))
+	}
+	if len(missing.Children) > 0 {
+		answer.Children = append(answer.Children, dav("propstat", missing, status(http.StatusNotFound)))
+	}
+	return answer
+}
+
 // response answers for one resource: the properties it has under 200 and, of those that the prop
 // element names, the rest under 404. A request without a prop element takes every property that
 // the resource has, apart from those on request.
@@ -213,14 +225,7 @@ func (s *server) response(loaded loadedResource, prop *element) *element {
 			missing.Children = append(missing.Children, named(name))
 		}
 	}
-	answer := dav("response", href(loaded.path))
-	if len(found.Children) > 0 || len(missing.Children) == 0 {
-		answer.Children = append(answer.Children, dav("propstat", found, status(http.StatusOK)))
-	}
-	if len(missing.Children) > 0 {
-		answer.Children = append(answer.Children, dav("propstat", missing, status(http.StatusNotFound)))
-	}
-	return answer
+	return propertyResponse(loaded.path, found, missing)
 }
 
 func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resource) {

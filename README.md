@@ -1,6 +1,6 @@
 # david
 
-david is a CalDAV and CardDAV server for one user, written in Go. The name stands for "dav individual daemon".
+david is a CalDAV, CardDAV, and file WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
 ## Quickstart
 
@@ -27,6 +27,7 @@ You need Go and a checkout of this repository.
 
 - [Running](docs/running.md) covers the password hash, the flags, and the address that david serves.
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
+- [Files](docs/files.md) covers the WebDAV tree of ordinary files under `/files/`.
 - [Readers](docs/readers.md) states the iCalendar and vCard forms, times, and durations that david reads and refuses.
 - [Recurrence](docs/recurrence.md) states the occurrences that david gives a recurring component and the limit of a rule's expansion.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.

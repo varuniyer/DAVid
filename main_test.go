@@ -20,6 +20,11 @@ const testPassword = "correct horse"
 
 // start serves an empty data directory and returns the server's URL with an authenticated HTTP client.
 func start(t *testing.T) (string, webdav.HTTPClient) {
+	return startAt(t, t.TempDir())
+}
+
+// startAt serves the data directory with the user "tester" and testPassword, and returns a client that logs in as that user.
+func startAt(t *testing.T, data string) (string, webdav.HTTPClient) {
 	hash, err := hashPassword(testPassword, 1, []byte("salt of the test"))
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +33,7 @@ func start(t *testing.T) (string, webdav.HTTPClient) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listening := httptest.NewServer(&server{data: t.TempDir(), user: "tester", passwordCheck: check})
+	listening := httptest.NewServer(&server{data: data, user: "tester", passwordCheck: check})
 	t.Cleanup(listening.Close)
 	return listening.URL, webdav.HTTPClientWithBasicAuth(http.DefaultClient, "tester", testPassword)
 }

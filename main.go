@@ -1,5 +1,5 @@
-// The david command serves one user's calendars and address books over CalDAV and CardDAV, from files
-// under a data directory. "david hash" prints the hash of a password that it reads from a terminal
+// The david command serves one user's calendars and address books over CalDAV and CardDAV, and a tree of
+// files over WebDAV, from files under a data directory. "david hash" prints the hash of a password that it reads from a terminal
 // whose echo it turns off.
 package main
 
@@ -19,7 +19,7 @@ import (
 	"unsafe"
 )
 
-// A server's mutex admits one request at a time, so each request reads and writes the files alone.
+// A server's mutex admits one request at a time under /calendars/ and /addressbooks/, so each of those requests reads and writes the files alone.
 type server struct {
 	data          string
 	user          string
@@ -97,7 +97,7 @@ func main() {
 		return
 	}
 	listen := flag.String("listen", "127.0.0.1:5232", "address to serve HTTP on")
-	data := flag.String("data", "", "directory that holds the calendars and address books")
+	data := flag.String("data", "", "directory that holds the calendars, the address books, and the files")
 	user := flag.String("user", "", "name of the one user")
 	passwordHashFile := flag.String("password-hash", "", "file that holds the line that \"david hash\" printed for the user's password")
 	flag.Parse()
