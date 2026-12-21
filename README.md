@@ -1,6 +1,6 @@
 # david
 
-david is a CalDAV, CardDAV, and file WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
+david is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
 ## Quickstart
 
