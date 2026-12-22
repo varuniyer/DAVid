@@ -244,19 +244,19 @@ func TestSyncWithLimit(t *testing.T) {
 		{"/calendars/tasks/b.ics", todo("b", "")},
 	})
 	// Each report takes the 2 earliest changes after its token, and a truncated one also names the collection.
-	const collection, a, b, c, d = "/calendars/tasks/", "/calendars/tasks/a.ics", "/calendars/tasks/b.ics", "/calendars/tasks/c.ics", "/calendars/tasks/d.ics"
+	const collection, firstPath, secondPath, thirdPath, fourthPath = "/calendars/tasks/", "/calendars/tasks/a.ics", "/calendars/tasks/b.ics", "/calendars/tasks/c.ics", "/calendars/tasks/d.ics"
 	token := ""
-	for index, want := range []string{collection + " " + c + " " + a, collection + " " + b + " " + d, a, ""} {
+	for index, want := range []string{collection + " " + thirdPath + " " + firstPath, collection + " " + secondPath + " " + fourthPath, firstPath, ""} {
 		var paths []string
 		paths, token = report(t, url+collection, `<D:sync-collection xmlns:D="DAV:"><D:sync-token>`+token+`</D:sync-token><D:sync-level>1</D:sync-level>
 			<D:limit><D:nresults>2</D:nresults></D:limit><D:prop><D:getetag/></D:prop></D:sync-collection>`)
 		if strings.Join(paths, " ") != want {
 			t.Errorf("sync %d of at most 2 changes names %v, not %s", index, paths, want)
 		}
-		// After the first report, d arrives and a leaves.
+		// After the first report, fourthPath arrives and firstPath leaves.
 		if index == 0 {
-			store(t, url, [][2]string{{d, todo("d", "")}})
-			if code := send(t, "DELETE", url+a, ""); code != http.StatusNoContent {
+			store(t, url, [][2]string{{fourthPath, todo("d", "")}})
+			if code := send(t, "DELETE", url+firstPath, ""); code != http.StatusNoContent {
 				t.Fatalf("DELETE answered %d", code)
 			}
 		}

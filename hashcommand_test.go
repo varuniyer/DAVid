@@ -27,7 +27,7 @@ func buildBinary(t *testing.T) string {
 	return built
 }
 
-func TestMain(m *testing.M) {
+func TestMain(tests *testing.M) {
 	// Under these arguments the process is a shell with job control: it runs the hash command in a foreground
 	// process group of its own and writes the command's process number and each stop's signal to its file 3.
 	if len(os.Args) == 3 && os.Args[1] == "job-control-shell" {
@@ -48,44 +48,44 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(stops, int(status.StopSignal()))
 		}
 	}
-	os.Exit(m.Run())
+	os.Exit(tests.Run())
 }
 
 // terminalSettings returns the settings of a pseudoterminal as the kernel reports them.
-func terminalSettings(t *testing.T, pts *os.File) (settings syscall.Termios) {
+func terminalSettings(t *testing.T, commandTerminal *os.File) (settings syscall.Termios) {
 	t.Helper()
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, pts.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&settings))); errno != 0 {
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, commandTerminal.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&settings))); errno != 0 {
 		t.Fatal(errno)
 	}
 	return settings
 }
 
 // startHashOnTerminal starts a command that runs the hash command, in a session whose terminal is a new
-// pseudoterminal, and returns once the prompt is printed. ptmx is the end that a terminal emulator holds,
-// pts is the end that the command reads, and before holds the settings that pts had before the command.
-func startHashOnTerminal(t *testing.T, hashing *exec.Cmd) (ptmx, pts *os.File, before syscall.Termios, prompted io.Reader, printed *bytes.Buffer) {
+// pseudoterminal, and returns once the prompt is printed. terminalEmulatorEnd is the end that a terminal emulator
+// holds, commandTerminal is the end that the command reads, and before holds the settings that it had before.
+func startHashOnTerminal(t *testing.T, hashing *exec.Cmd) (terminalEmulatorEnd, commandTerminal *os.File, before syscall.Termios, prompted io.Reader, printed *bytes.Buffer) {
 	t.Helper()
-	ptmx, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	terminalEmulatorEnd, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ptmx.Close() })
+	t.Cleanup(func() { terminalEmulatorEnd.Close() })
 	var number, unlocked uint32
 	for request, argument := range map[uintptr]*uint32{syscall.TIOCSPTLCK: &unlocked, syscall.TIOCGPTN: &number} {
-		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, ptmx.Fd(), request, uintptr(unsafe.Pointer(argument))); errno != 0 {
+		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, terminalEmulatorEnd.Fd(), request, uintptr(unsafe.Pointer(argument))); errno != 0 {
 			t.Fatal(errno)
 		}
 	}
-	pts, err = os.OpenFile(fmt.Sprint("/dev/pts/", number), os.O_RDWR|syscall.O_NOCTTY, 0)
+	commandTerminal, err = os.OpenFile(fmt.Sprint("/dev/pts/", number), os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { pts.Close() })
-	if before = terminalSettings(t, pts); before.Lflag&syscall.ECHO == 0 {
+	t.Cleanup(func() { commandTerminal.Close() })
+	if before = terminalSettings(t, commandTerminal); before.Lflag&syscall.ECHO == 0 {
 		t.Fatal("a new pseudoterminal has its echo off")
 	}
 	printed = new(bytes.Buffer)
-	hashing.Stdin, hashing.Stdout = pts, printed
+	hashing.Stdin, hashing.Stdout = commandTerminal, printed
 	// The session makes the pseudoterminal the command's controlling terminal, so a typed Ctrl-C signals it.
 	hashing.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	prompted, err = hashing.StderrPipe()
@@ -100,16 +100,16 @@ func startHashOnTerminal(t *testing.T, hashing *exec.Cmd) (ptmx, pts *os.File, b
 	if _, err := io.ReadFull(prompted, prompt); err != nil || string(prompt) != "Password: " {
 		t.Fatalf("the hash command prompted with %q, %v", prompt, err)
 	}
-	return ptmx, pts, before, prompted, printed
+	return terminalEmulatorEnd, commandTerminal, before, prompted, printed
 }
 
 func TestHashReadsATypedPasswordWithTheEchoOff(t *testing.T) {
 	hashing := exec.Command(buildBinary(t), "hash")
-	ptmx, pts, before, _, printed := startHashOnTerminal(t, hashing)
-	if waiting := terminalSettings(t, pts); waiting.Lflag&syscall.ECHO != 0 {
+	terminalEmulatorEnd, commandTerminal, before, _, printed := startHashOnTerminal(t, hashing)
+	if waiting := terminalSettings(t, commandTerminal); waiting.Lflag&syscall.ECHO != 0 {
 		t.Fatalf("the terminal's local flags are %#o while the prompt waits", waiting.Lflag)
 	}
-	if _, err := ptmx.WriteString(typedPassword + "\n"); err != nil {
+	if _, err := terminalEmulatorEnd.WriteString(typedPassword + "\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := hashing.Wait(); err != nil {
@@ -119,11 +119,11 @@ func TestHashReadsATypedPasswordWithTheEchoOff(t *testing.T) {
 	if err != nil || check.iterations != 600000 || !check.accepts(typedPassword) || check.accepts(typedPassword+"\n") {
 		t.Fatalf("the hash command printed %q, which reads with %v", printed, err)
 	}
-	if after := terminalSettings(t, pts); after != before {
+	if after := terminalSettings(t, commandTerminal); after != before {
 		t.Fatalf("the terminal's settings are %+v after the command and were %+v before it", after, before)
 	}
 	// The terminal emulator's end holds what the terminal showed, which a read without a wait returns.
-	emulator := int(ptmx.Fd())
+	emulator := int(terminalEmulatorEnd.Fd())
 	if err := syscall.SetNonblock(emulator, true); err != nil {
 		t.Fatal(err)
 	}
@@ -136,26 +136,29 @@ func TestHashReadsATypedPasswordWithTheEchoOff(t *testing.T) {
 func TestHashRestoresTheTerminalWhenASignalEndsIt(t *testing.T) {
 	built := buildBinary(t)
 	for name, deliver := range map[string]func(*exec.Cmd, *os.File) error{
-		"a typed Ctrl-C": func(_ *exec.Cmd, ptmx *os.File) error { _, err := ptmx.WriteString("\x03"); return err },
-		"SIGTERM":        func(hashing *exec.Cmd, _ *os.File) error { return hashing.Process.Signal(syscall.SIGTERM) },
-		"SIGHUP":         func(hashing *exec.Cmd, _ *os.File) error { return hashing.Process.Signal(syscall.SIGHUP) },
+		"a typed Ctrl-C": func(_ *exec.Cmd, terminalEmulatorEnd *os.File) error {
+			_, err := terminalEmulatorEnd.WriteString("\x03")
+			return err
+		},
+		"SIGTERM": func(hashing *exec.Cmd, _ *os.File) error { return hashing.Process.Signal(syscall.SIGTERM) },
+		"SIGHUP":  func(hashing *exec.Cmd, _ *os.File) error { return hashing.Process.Signal(syscall.SIGHUP) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			hashing := exec.Command(built, "hash")
-			ptmx, pts, before, _, printed := startHashOnTerminal(t, hashing)
-			if waiting := terminalSettings(t, pts); waiting.Lflag&syscall.ECHO != 0 {
+			terminalEmulatorEnd, commandTerminal, before, _, printed := startHashOnTerminal(t, hashing)
+			if waiting := terminalSettings(t, commandTerminal); waiting.Lflag&syscall.ECHO != 0 {
 				t.Fatalf("the terminal's local flags are %#o while the prompt waits", waiting.Lflag)
 			}
-			if _, err := ptmx.WriteString("a part of a password"); err != nil {
+			if _, err := terminalEmulatorEnd.WriteString("a part of a password"); err != nil {
 				t.Fatal(err)
 			}
-			if err := deliver(hashing, ptmx); err != nil {
+			if err := deliver(hashing, terminalEmulatorEnd); err != nil {
 				t.Fatal(err)
 			}
 			if err := hashing.Wait(); err == nil || printed.Len() > 0 {
 				t.Fatalf("the hash command ended with %v and printed %q", err, printed)
 			}
-			if after := terminalSettings(t, pts); after != before {
+			if after := terminalSettings(t, commandTerminal); after != before {
 				t.Fatalf("the terminal's settings are %+v after the signal and were %+v before the command", after, before)
 			}
 		})
@@ -172,26 +175,26 @@ func TestHashStopsAtATypedCtrlZWithTheTerminalsSettings(t *testing.T) {
 	// number and then the signal of each of its stops to its file 3.
 	shell := exec.Command(os.Args[0], "job-control-shell", buildBinary(t))
 	shell.ExtraFiles = []*os.File{stopsWrite}
-	ptmx, pts, before, prompted, printed := startHashOnTerminal(t, shell)
+	terminalEmulatorEnd, commandTerminal, before, prompted, printed := startHashOnTerminal(t, shell)
 	stopsWrite.Close()
 	stops := bufio.NewReader(stopsRead)
 	var hashing, stopSignal int
 	if _, err := fmt.Fscanln(stops, &hashing); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ptmx.WriteString("\x1a"); err != nil {
+	if _, err := terminalEmulatorEnd.WriteString("\x1a"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fmt.Fscanln(stops, &stopSignal); err != nil || syscall.Signal(stopSignal) != syscall.SIGTSTP {
 		t.Fatalf("the shell saw the hash command stop under the signal %d, %v", stopSignal, err)
 	}
-	if stopped := terminalSettings(t, pts); stopped != before {
+	if stopped := terminalSettings(t, commandTerminal); stopped != before {
 		t.Fatalf("the terminal's settings are %+v while the command is stopped and were %+v before it", stopped, before)
 	}
 	// A shell may change the terminal's settings while a job is stopped, as this erase character stands for.
 	changed := before
 	changed.Cc[syscall.VERASE] = 'H' - '@'
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, pts.Fd(), syscall.TCSETS, uintptr(unsafe.Pointer(&changed))); errno != 0 {
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, commandTerminal.Fd(), syscall.TCSETS, uintptr(unsafe.Pointer(&changed))); errno != 0 {
 		t.Fatal(errno)
 	}
 	if err := syscall.Kill(hashing, syscall.SIGCONT); err != nil {
@@ -203,10 +206,10 @@ func TestHashStopsAtATypedCtrlZWithTheTerminalsSettings(t *testing.T) {
 	}
 	withoutEcho := changed
 	withoutEcho.Lflag &^= syscall.ECHO
-	if continued := terminalSettings(t, pts); continued != withoutEcho {
+	if continued := terminalSettings(t, commandTerminal); continued != withoutEcho {
 		t.Fatalf("the terminal's settings are %+v while the continued command waits, and %+v are the changed settings without the echo", continued, withoutEcho)
 	}
-	if _, err := ptmx.WriteString(typedPassword + "\n"); err != nil {
+	if _, err := terminalEmulatorEnd.WriteString(typedPassword + "\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := shell.Wait(); err != nil {
@@ -216,7 +219,7 @@ func TestHashStopsAtATypedCtrlZWithTheTerminalsSettings(t *testing.T) {
 	if err != nil || !check.accepts(typedPassword) {
 		t.Fatalf("the hash command printed %q, which reads with %v", printed, err)
 	}
-	if after := terminalSettings(t, pts); after != changed {
+	if after := terminalSettings(t, commandTerminal); after != changed {
 		t.Fatalf("the terminal's settings are %+v after the command and were %+v when it continued", after, changed)
 	}
 }
