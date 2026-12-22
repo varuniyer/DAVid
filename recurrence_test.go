@@ -13,34 +13,34 @@ import (
 
 // occurrencesBetween returns the rule's occurrences from earliest to latest, as david's code and as
 // rrule-go give them, and nil where david's code reaches its limit on the rule or leaves rrule-go out.
-func occurrencesBetween(t *testing.T, text string, start, earliest, latest time.Time) (ours, theirs []time.Time) {
+func occurrencesBetween(t *testing.T, text string, start, earliest, latest time.Time) (readerTimes, libraryTimes []time.Time) {
 	rule, err := readRecurrenceRule(text, utcLayout)
-	option, theirError := rrule.StrToROption(text)
-	if err != nil || theirError != nil {
-		t.Fatalf("%s read as %v, and rrule-go read %v", text, err, theirError)
+	option, libraryError := rrule.StrToROption(text)
+	if err != nil || libraryError != nil {
+		t.Fatalf("%s read as %v, and rrule-go read %v", text, err, libraryError)
 	}
 	err = rule.occurrences(start, 0, timeRange{&earliest, &latest}, func(occurrence time.Time) bool {
 		if !occurrence.After(latest) {
-			ours = append(ours, occurrence)
+			readerTimes = append(readerTimes, occurrence)
 		}
 		return !occurrence.After(latest)
 	})
 	// The comparison takes a rule that has an occurrence up to latest, or one after it under a
 	// frequency from DAILY up, which bounds the periods that rrule-go visits.
-	if err != nil || (len(ours) == 0 &&
+	if err != nil || (len(readerTimes) == 0 &&
 		(rule.frequency < daily || rule.occurrences(start, 0, timeRange{start: &earliest}, func(time.Time) bool { return false }) != nil)) {
 		return nil, nil
 	}
 	option.Dtstart = start
-	their, theirError := rrule.NewRRule(*option)
-	if theirError != nil {
-		t.Fatalf("rrule-go refused %s: %v", text, theirError)
+	libraryRule, libraryError := rrule.NewRRule(*option)
+	if libraryError != nil {
+		t.Fatalf("rrule-go refused %s: %v", text, libraryError)
 	}
-	return ours, their.Between(earliest, latest, true)
+	return readerTimes, libraryRule.Between(earliest, latest, true)
 }
 
-func sameInstants(ours, theirs []time.Time) bool {
-	return slices.EqualFunc(ours, theirs, func(our, their time.Time) bool { return our.Equal(their) })
+func sameInstants(readerTimes, libraryTimes []time.Time) bool {
+	return slices.EqualFunc(readerTimes, libraryTimes, func(readerTime, libraryTime time.Time) bool { return readerTime.Equal(libraryTime) })
 }
 
 // The table holds the rules of RFC 5545 section 3.8.5.3 with their starts in New York, and the
@@ -102,16 +102,16 @@ func TestRecurrenceExamplesOfRFC5545(t *testing.T) {
 		if strings.Contains(example.rule, "FREQ=MINUTELY") {
 			latest = start.AddDate(0, 0, 30)
 		}
-		ours, theirs := occurrencesBetween(t, example.rule, start, start, latest)
-		if !sameInstants(ours, theirs) {
-			t.Errorf("%s from %s gives %v, and rrule-go gives %v", example.rule, example.start, ours, theirs)
+		readerTimes, libraryTimes := occurrencesBetween(t, example.rule, start, start, latest)
+		if !sameInstants(readerTimes, libraryTimes) {
+			t.Errorf("%s from %s gives %v, and rrule-go gives %v", example.rule, example.start, readerTimes, libraryTimes)
 		}
 		// A row without printed occurrences is compared with rrule-go alone.
 		if example.printed == "" {
 			continue
 		}
 		var printed []string
-		for _, occurrence := range ours[:min(len(ours), len(strings.Fields(example.printed)))] {
+		for _, occurrence := range readerTimes[:min(len(readerTimes), len(strings.Fields(example.printed)))] {
 			printed = append(printed, occurrence.Format("20060102T150405"))
 		}
 		if strings.Join(printed, " ") != example.printed {
@@ -231,12 +231,12 @@ func TestRecurrenceAgreesWithRRuleGo(t *testing.T) {
 		if !strings.Contains(rule, "COUNT") && randomSource.Intn(2) == 0 {
 			earliest = start.Add(time.Duration(randomSource.Intn(3*occurrenceWindowHours[frequency])) * time.Hour)
 		}
-		ours, theirs := occurrencesBetween(t, rule, start, earliest, earliest.Add(time.Duration(occurrenceWindowHours[frequency])*time.Hour))
-		if !sameInstants(ours, theirs) {
-			t.Errorf("%s from %v after %v gives %v, and rrule-go gives %v", rule, start, earliest, ours, theirs)
+		readerTimes, libraryTimes := occurrencesBetween(t, rule, start, earliest, earliest.Add(time.Duration(occurrenceWindowHours[frequency])*time.Hour))
+		if !sameInstants(readerTimes, libraryTimes) {
+			t.Errorf("%s from %v after %v gives %v, and rrule-go gives %v", rule, start, earliest, readerTimes, libraryTimes)
 		}
-		compared += len(ours)
-		if len(ours) > 0 {
+		compared += len(readerTimes)
+		if len(readerTimes) > 0 {
 			withOccurrences++
 		}
 	}

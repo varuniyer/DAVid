@@ -73,24 +73,24 @@ func generatedObject(randomSource *rand.Rand, isCard bool) string {
 }
 
 // sameAsGoICal reports whether go-ical's component holds the same lines, in the same order for each name.
-func sameAsGoICal(read *component, theirs *ical.Component) bool {
+func sameAsGoICal(read *component, libraryComponent *ical.Component) bool {
 	total := 0
-	for name, theirLines := range theirs.Props {
-		ours := read.all(name)
-		total += len(ours)
-		if len(ours) != len(theirLines) {
+	for name, libraryProperties := range libraryComponent.Props {
+		readerLines := read.all(name)
+		total += len(readerLines)
+		if len(readerLines) != len(libraryProperties) {
 			return false
 		}
-		for index, theirLine := range theirLines {
-			if ours[index].value != theirLine.Value || !reflect.DeepEqual(ours[index].parameters, map[string][]string(theirLine.Params)) {
+		for index, libraryProperty := range libraryProperties {
+			if readerLines[index].value != libraryProperty.Value || !reflect.DeepEqual(readerLines[index].parameters, map[string][]string(libraryProperty.Params)) {
 				return false
 			}
 		}
 	}
-	if read.name != theirs.Name || total != len(read.lines) || len(read.children) != len(theirs.Children) {
+	if read.name != libraryComponent.Name || total != len(read.lines) || len(read.children) != len(libraryComponent.Children) {
 		return false
 	}
-	for index, child := range theirs.Children {
+	for index, child := range libraryComponent.Children {
 		if !sameAsGoICal(read.children[index], child) {
 			return false
 		}
@@ -112,24 +112,24 @@ func TestReaderAgreesWithGoICalAndGoVCard(t *testing.T) {
 	}
 	for _, content := range calendars {
 		read, err := readComponent([]byte(content))
-		theirs, theirError := ical.NewDecoder(strings.NewReader(content)).Decode()
-		if err != nil || theirError != nil || !sameAsGoICal(read, theirs.Component) {
-			t.Fatalf("the readers differ on %q: %v, %v", content, err, theirError)
+		libraryCalendar, libraryError := ical.NewDecoder(strings.NewReader(content)).Decode()
+		if err != nil || libraryError != nil || !sameAsGoICal(read, libraryCalendar.Component) {
+			t.Fatalf("the readers differ on %q: %v, %v", content, err, libraryError)
 		}
 	}
 	for _, content := range cards {
 		read, err := readComponent([]byte(content))
-		theirs, theirError := vcard.NewDecoder(bytes.NewReader([]byte(content))).Decode()
-		if err != nil || theirError != nil {
-			t.Fatalf("the readers differ on %q: %v, %v", content, err, theirError)
+		libraryCard, libraryError := vcard.NewDecoder(bytes.NewReader([]byte(content))).Decode()
+		if err != nil || libraryError != nil {
+			t.Fatalf("the readers differ on %q: %v, %v", content, err, libraryError)
 		}
 		total := 0
-		for name, fields := range theirs {
-			ours := read.all(name)
-			total += len(ours)
+		for name, fields := range libraryCard {
+			readerLines := read.all(name)
+			total += len(readerLines)
 			for index, field := range fields {
-				if len(ours) != len(fields) || unescapeText(ours[index].value) != field.Value ||
-					(len(field.Params)+len(ours[index].parameters) > 0 && !reflect.DeepEqual(ours[index].parameters, map[string][]string(field.Params))) {
+				if len(readerLines) != len(fields) || unescapeText(readerLines[index].value) != field.Value ||
+					(len(field.Params)+len(readerLines[index].parameters) > 0 && !reflect.DeepEqual(readerLines[index].parameters, map[string][]string(field.Params))) {
 					t.Fatalf("the readers differ on the %s lines of %q", name, content)
 				}
 			}

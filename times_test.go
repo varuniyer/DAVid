@@ -35,23 +35,23 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 		for naive := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); naive.Year() == 2026; naive = naive.Add(30 * time.Minute) {
 			for _, layout := range []string{"20060102", "20060102T150405", "20060102T150405Z"} {
 				line := contentLine{value: naive.Format(layout), parameters: map[string][]string{}}
-				theirs := ical.Prop{Name: "DTSTART", Value: line.value, Params: ical.Params{}}
+				libraryProperty := ical.Prop{Name: "DTSTART", Value: line.value, Params: ical.Params{}}
 				if layout == "20060102" {
 					line.parameters["VALUE"] = []string{"DATE"}
-					theirs.Params.Set("VALUE", "DATE")
+					libraryProperty.Params.Set("VALUE", "DATE")
 				}
 				if zone != "" {
 					line.parameters["TZID"] = []string{zone}
-					theirs.Params.Set("TZID", zone)
+					libraryProperty.Params.Set("TZID", zone)
 				}
 				if strings.Contains("20260308 20261101 20260329 20261025 20261004 20260405", naive.Format("20060102")) {
 					continue
 				}
 				compared++
 				moment, err := line.time()
-				their, theirError := theirs.DateTime(time.UTC)
-				if err != nil || theirError != nil || !moment.Equal(their) {
-					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, moment, err, their, theirError)
+				libraryTime, libraryError := libraryProperty.DateTime(time.UTC)
+				if err != nil || libraryError != nil || !moment.Equal(libraryTime) {
+					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, moment, err, libraryTime, libraryError)
 				}
 			}
 		}
@@ -61,15 +61,15 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 		{"20260105", ""}, {"20260105", "DATE-TIME"}, {"20260105T090000", "DATE"}, {"20260105T090000Z", "DATE"},
 	} {
 		line := contentLine{name: "DTSTART", value: tested.value, parameters: map[string][]string{}}
-		theirs := ical.Prop{Name: "DTSTART", Value: tested.value, Params: ical.Params{}}
+		libraryProperty := ical.Prop{Name: "DTSTART", Value: tested.value, Params: ical.Params{}}
 		if tested.parameter != "" {
 			line.parameters["VALUE"] = []string{tested.parameter}
-			theirs.Params.Set("VALUE", tested.parameter)
+			libraryProperty.Params.Set("VALUE", tested.parameter)
 		}
 		moment, err := line.time()
-		their, theirError := theirs.DateTime(time.UTC)
-		if err == nil || theirError == nil {
-			t.Errorf("%s of the type %q read as %v, %v and go-ical read %v, %v", tested.value, tested.parameter, moment, err, their, theirError)
+		libraryTime, libraryError := libraryProperty.DateTime(time.UTC)
+		if err == nil || libraryError == nil {
+			t.Errorf("%s of the type %q read as %v, %v and go-ical read %v, %v", tested.value, tested.parameter, moment, err, libraryTime, libraryError)
 		}
 	}
 	// A list holds values of one type, and a period stands under VALUE=PERIOD.
@@ -118,9 +118,9 @@ func TestDurationsAgreeWithGoICal(t *testing.T) {
 	}
 	for _, text := range texts {
 		duration, err := readDuration(text)
-		their, theirError := (&ical.Prop{Name: "DURATION", Value: text}).Duration()
-		if err != nil || theirError != nil || duration != their {
-			t.Fatalf("%s read as %v, %v and go-ical read %v, %v", text, duration, err, their, theirError)
+		libraryDuration, libraryError := (&ical.Prop{Name: "DURATION", Value: text}).Duration()
+		if err != nil || libraryError != nil || duration != libraryDuration {
+			t.Fatalf("%s read as %v, %v and go-ical read %v, %v", text, duration, err, libraryDuration, libraryError)
 		}
 	}
 	for _, text := range []string{"", "1D", "P", "PT", "P1", "P1X", "PD", "P1H", "PT1D", "P1DT", "PT1H30S", "PT1M1H", "PT1H1H", "P1W1D", "P1WT1H", "P1D1D", "P-1D", "PT1.5H", "P1D "} {
