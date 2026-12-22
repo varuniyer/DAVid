@@ -228,21 +228,21 @@ func (s *server) response(loaded loadedResource, prop *element) *element {
 	return propertyResponse(loaded.path, found, missing)
 }
 
-func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resource) {
-	body, err := parseXML(r.Body)
+func (s *server) propfind(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+	body, err := parseXML(request.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(responseWriter, err.Error(), http.StatusBadRequest)
 		return
 	}
 	// With a Depth other than 0, the root lists the principal and the homes, a home lists its
 	// collections, and a collection lists its objects.
 	paths := []string{target.path}
-	if r.Header.Get("Depth") != "0" && target.level == rootLevel {
+	if request.Header.Get("Depth") != "0" && target.level == rootLevel {
 		paths = append(paths, principalPath, directoryPath(calendarsHome), directoryPath(addressBooksHome))
-	} else if r.Header.Get("Depth") != "0" && (target.level == homeLevel || target.level == collectionLevel) {
+	} else if request.Header.Get("Depth") != "0" && (target.level == homeLevel || target.level == collectionLevel) {
 		members, err := s.memberPaths(target)
 		if err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 		paths = append(paths, members...)
@@ -256,10 +256,10 @@ func (s *server) propfind(w http.ResponseWriter, r *http.Request, target resourc
 			continue
 		}
 		if err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 		responses = append(responses, s.response(loaded, body.child("prop")))
 	}
-	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))
+	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
 }

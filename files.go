@@ -75,54 +75,54 @@ func storeFile(files *os.Root, name string, content io.Reader) error {
 	return err
 }
 
-func failFiles(w http.ResponseWriter, err error) {
+func failFiles(responseWriter http.ResponseWriter, err error) {
 	if errors.Is(err, syscall.ENOSPC) {
-		http.Error(w, "The disk holds no room for the file.", http.StatusInsufficientStorage)
+		http.Error(responseWriter, "The disk holds no room for the file.", http.StatusInsufficientStorage)
 		return
 	}
-	fail(w, err)
+	fail(responseWriter, err)
 }
 
 // serveFiles answers the files tree's requests without the server's mutex, because a transfer of a large
 // file would hold every calendar request.
-func (s *server) serveFiles(w http.ResponseWriter, r *http.Request) {
-	name, isName := filesName(r.URL.Path)
+func (s *server) serveFiles(responseWriter http.ResponseWriter, request *http.Request) {
+	name, isName := filesName(request.URL.Path)
 	if !isName {
-		fail(w, fs.ErrNotExist)
+		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
 	// The server's read and write timeouts end a transfer that takes a minute, which a large file needs.
-	controller := http.NewResponseController(w)
+	controller := http.NewResponseController(responseWriter)
 	controller.SetReadDeadline(time.Time{})
 	controller.SetWriteDeadline(time.Time{})
 	if err := os.MkdirAll(filepath.Join(s.dataDirectory, filesHome), 0o700); err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	files, err := os.OpenRoot(filepath.Join(s.dataDirectory, filesHome))
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	defer files.Close()
-	switch r.Method {
+	switch request.Method {
 	case http.MethodOptions:
-		w.Header().Set("DAV", "1")
-		w.Header().Set("Allow", "COPY, DELETE, GET, HEAD, MKCOL, MOVE, OPTIONS, PROPFIND, PUT")
+		responseWriter.Header().Set("DAV", "1")
+		responseWriter.Header().Set("Allow", "COPY, DELETE, GET, HEAD, MKCOL, MOVE, OPTIONS, PROPFIND, PUT")
 	case "PROPFIND":
-		filesPropfind(w, r, files, name)
+		filesPropfind(responseWriter, request, files, name)
 	case http.MethodGet, http.MethodHead:
-		filesGet(w, r, files, name)
+		filesGet(responseWriter, request, files, name)
 	case http.MethodPut:
-		filesPut(w, r, files, name)
+		filesPut(responseWriter, request, files, name)
 	case "MKCOL":
-		filesMakeDirectory(w, r, files, name)
+		filesMakeDirectory(responseWriter, request, files, name)
 	case http.MethodDelete:
-		filesDelete(w, r, files, name)
+		filesDelete(responseWriter, request, files, name)
 	case "COPY", "MOVE":
-		filesCopyOrMove(w, r, files, name)
+		filesCopyOrMove(responseWriter, request, files, name)
 	default:
-		http.Error(w, "The answer to OPTIONS lists the methods that the files tree supports.", http.StatusMethodNotAllowed)
+		http.Error(responseWriter, "The answer to OPTIONS lists the methods that the files tree supports.", http.StatusMethodNotAllowed)
 	}
 }
 
@@ -200,27 +200,27 @@ func filesResponse(name string, information fs.FileInfo, prop *element) *element
 	return propertyResponse(urlPath, found, missing)
 }
 
-func filesPropfind(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
-	body, err := parseXML(r.Body)
+func filesPropfind(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
+	body, err := parseXML(request.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(responseWriter, err.Error(), http.StatusBadRequest)
 		return
 	}
-	depth := r.Header.Get("Depth")
+	depth := request.Header.Get("Depth")
 	if depth != "0" && depth != "1" {
-		writeXML(w, http.StatusForbidden, dav("error", dav("propfind-finite-depth")))
+		writeXML(responseWriter, http.StatusForbidden, dav("error", dav("propfind-finite-depth")))
 		return
 	}
 	information, err := files.Stat(name)
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	responses := []*element{filesResponse(name, information, body.child("prop"))}
 	if depth == "1" && information.IsDir() {
 		members, err := fs.ReadDir(files.FS(), name)
 		if err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 		for _, member := range members {
@@ -231,27 +231,27 @@ func filesPropfind(w http.ResponseWriter, r *http.Request, files *os.Root, name 
 			responses = append(responses, filesResponse(path.Join(name, member.Name()), memberInformation, body.child("prop")))
 		}
 	}
-	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))
+	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
 }
 
-func filesGet(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
+func filesGet(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
 	file, err := files.Open(name)
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	defer file.Close()
 	information, err := file.Stat()
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	if !information.Mode().IsRegular() {
-		http.Error(w, "GET takes a file.", http.StatusMethodNotAllowed)
+		http.Error(responseWriter, "GET takes a file.", http.StatusMethodNotAllowed)
 		return
 	}
-	w.Header().Set("ETag", entityTagFromStat(information))
-	http.ServeContent(w, r, name, information.ModTime(), file)
+	responseWriter.Header().Set("ETag", entityTagFromStat(information))
+	http.ServeContent(responseWriter, request, name, information.ModTime(), file)
 }
 
 // storedFileTag is the entity tag of the file at the name, which is nil for a name without one.
@@ -267,120 +267,120 @@ func storedFileTag(files *os.Root, name string) (*string, fs.FileInfo, error) {
 	return &tag, information, nil
 }
 
-func filesPut(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
+func filesPut(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
 	storedTag, information, err := storedFileTag(files, name)
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	if name == "." || (information != nil && information.IsDir()) {
-		http.Error(w, "PUT takes a file.", http.StatusMethodNotAllowed)
+		http.Error(responseWriter, "PUT takes a file.", http.StatusMethodNotAllowed)
 		return
 	}
 	if parent, err := files.Stat(path.Dir(name)); err != nil || !parent.IsDir() {
-		http.Error(w, "The file's directory is missing.", http.StatusConflict)
+		http.Error(responseWriter, "The file's directory is missing.", http.StatusConflict)
 		return
 	}
-	if !meetsConditions(w, r, storedTag) {
+	if !meetsConditions(responseWriter, request, storedTag) {
 		return
 	}
-	if err := storeFile(files, name, r.Body); err != nil {
-		failFiles(w, err)
+	if err := storeFile(files, name, request.Body); err != nil {
+		failFiles(responseWriter, err)
 		return
 	}
 	if stored, err := files.Stat(name); err == nil {
-		w.Header().Set("ETag", entityTagFromStat(stored))
+		responseWriter.Header().Set("ETag", entityTagFromStat(stored))
 	}
 	if storedTag == nil {
-		w.WriteHeader(http.StatusCreated)
+		responseWriter.WriteHeader(http.StatusCreated)
 	} else {
-		w.WriteHeader(http.StatusNoContent)
+		responseWriter.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func filesMakeDirectory(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
-	if r.ContentLength != 0 {
-		http.Error(w, "MKCOL takes no body.", http.StatusUnsupportedMediaType)
+func filesMakeDirectory(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
+	if request.ContentLength != 0 {
+		http.Error(responseWriter, "MKCOL takes no body.", http.StatusUnsupportedMediaType)
 		return
 	}
 	if parent, err := files.Stat(path.Dir(name)); err != nil || !parent.IsDir() {
-		http.Error(w, "The directory's parent is missing.", http.StatusConflict)
+		http.Error(responseWriter, "The directory's parent is missing.", http.StatusConflict)
 		return
 	}
 	if err := files.Mkdir(name, 0o700); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			http.Error(w, "The path exists.", http.StatusMethodNotAllowed)
+			http.Error(responseWriter, "The path exists.", http.StatusMethodNotAllowed)
 			return
 		}
-		failFiles(w, err)
+		failFiles(responseWriter, err)
 		return
 	}
-	w.WriteHeader(http.StatusCreated)
+	responseWriter.WriteHeader(http.StatusCreated)
 }
 
-func filesDelete(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
+func filesDelete(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
 	storedTag, information, err := storedFileTag(files, name)
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	if storedTag == nil {
-		fail(w, fs.ErrNotExist)
+		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
 	if name == "." {
-		http.Error(w, "DELETE takes a file or a directory inside the files tree.", http.StatusForbidden)
+		http.Error(responseWriter, "DELETE takes a file or a directory inside the files tree.", http.StatusForbidden)
 		return
 	}
-	if !information.IsDir() && !meetsConditions(w, r, storedTag) {
+	if !information.IsDir() && !meetsConditions(responseWriter, request, storedTag) {
 		return
 	}
 	if err := files.RemoveAll(name); err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	responseWriter.WriteHeader(http.StatusNoContent)
 }
 
 // filesCopyOrMove takes the Destination header's path in the files tree. A destination that exists is replaced unless Overwrite is F.
-func filesCopyOrMove(w http.ResponseWriter, r *http.Request, files *os.Root, name string) {
+func filesCopyOrMove(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {
 	destination, isDestination := "", false
-	if destinationURL, err := url.Parse(r.Header.Get("Destination")); err == nil && isFilesPath(destinationURL.Path) {
+	if destinationURL, err := url.Parse(request.Header.Get("Destination")); err == nil && isFilesPath(destinationURL.Path) {
 		destination, isDestination = filesName(destinationURL.Path)
 	}
 	if !isDestination || destination == "." || name == "." || destination == name || strings.HasPrefix(destination, name+"/") {
-		http.Error(w, r.Method+" takes a path of the files tree and another path that no directory of it holds.", http.StatusForbidden)
+		http.Error(responseWriter, request.Method+" takes a path of the files tree and another path that no directory of it holds.", http.StatusForbidden)
 		return
 	}
 	storedTag, information, err := storedFileTag(files, name)
 	if err != nil {
-		fail(w, err)
+		fail(responseWriter, err)
 		return
 	}
 	if storedTag == nil {
-		fail(w, fs.ErrNotExist)
+		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
 	if parent, err := files.Stat(path.Dir(destination)); err != nil || !parent.IsDir() {
-		http.Error(w, "The destination's directory is missing.", http.StatusConflict)
+		http.Error(responseWriter, "The destination's directory is missing.", http.StatusConflict)
 		return
 	}
-	if !information.IsDir() && !meetsConditions(w, r, storedTag) {
+	if !information.IsDir() && !meetsConditions(responseWriter, request, storedTag) {
 		return
 	}
 	_, destinationError := files.Lstat(destination)
 	isReplacement := destinationError == nil
-	if isReplacement && r.Header.Get("Overwrite") == "F" {
-		http.Error(w, "The destination exists and the request's Overwrite is F.", http.StatusPreconditionFailed)
+	if isReplacement && request.Header.Get("Overwrite") == "F" {
+		http.Error(responseWriter, "The destination exists and the request's Overwrite is F.", http.StatusPreconditionFailed)
 		return
 	}
 	if isReplacement {
 		if err := files.RemoveAll(destination); err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 	}
-	if r.Method == "MOVE" {
+	if request.Method == "MOVE" {
 		err = files.Rename(name, destination)
 	} else {
 		// A copy takes regular files and directories and leaves out every other type of file.
@@ -404,12 +404,12 @@ func filesCopyOrMove(w http.ResponseWriter, r *http.Request, files *os.Root, nam
 		})
 	}
 	if err != nil {
-		failFiles(w, err)
+		failFiles(responseWriter, err)
 		return
 	}
 	if isReplacement {
-		w.WriteHeader(http.StatusNoContent)
+		responseWriter.WriteHeader(http.StatusNoContent)
 	} else {
-		w.WriteHeader(http.StatusCreated)
+		responseWriter.WriteHeader(http.StatusCreated)
 	}
 }

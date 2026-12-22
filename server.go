@@ -25,50 +25,50 @@ var handlers = map[string]func(*server, http.ResponseWriter, *http.Request, reso
 }
 
 // fail answers 404 for a missing collection or object and 500 for any other error.
-func fail(w http.ResponseWriter, err error) {
+func fail(responseWriter http.ResponseWriter, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
-		http.Error(w, "The path names a resource that is absent.", http.StatusNotFound)
+		http.Error(responseWriter, "The path names a resource that is absent.", http.StatusNotFound)
 		return
 	}
 	log.Print(err)
-	http.Error(w, "The server failed to handle the request.", http.StatusInternalServerError)
+	http.Error(responseWriter, "The server failed to handle the request.", http.StatusInternalServerError)
 }
 
-func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	user, password, hasCredentials := r.BasicAuth()
+func (s *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
+	user, password, hasCredentials := request.BasicAuth()
 	if !hasCredentials || subtle.ConstantTimeCompare([]byte(user), []byte(s.user)) != 1 ||
 		!s.passwordCheck.accepts(password) {
-		w.Header().Set("WWW-Authenticate", `Basic realm="david", charset="UTF-8"`)
-		http.Error(w, "The request needs the user's name and password.", http.StatusUnauthorized)
+		responseWriter.Header().Set("WWW-Authenticate", `Basic realm="david", charset="UTF-8"`)
+		http.Error(responseWriter, "The request needs the user's name and password.", http.StatusUnauthorized)
 		return
 	}
-	if r.URL.Path == "/.well-known/caldav" || r.URL.Path == "/.well-known/carddav" {
-		http.Redirect(w, r, principalPath, http.StatusMovedPermanently)
+	if request.URL.Path == "/.well-known/caldav" || request.URL.Path == "/.well-known/carddav" {
+		http.Redirect(responseWriter, request, principalPath, http.StatusMovedPermanently)
 		return
 	}
-	if isFilesPath(r.URL.Path) {
-		s.serveFiles(w, r)
+	if isFilesPath(request.URL.Path) {
+		s.serveFiles(responseWriter, request)
 		return
 	}
-	target, isResource := resolve(r.URL.Path)
+	target, isResource := resolve(request.URL.Path)
 	if !isResource {
-		fail(w, fs.ErrNotExist)
+		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
-	if handle, isHandled := handlers[r.Method]; isHandled {
-		handle(s, w, r, target)
-	} else if r.Method == http.MethodOptions {
+	request.Body = http.MaxBytesReader(responseWriter, request.Body, 10<<20)
+	if handle, isHandled := handlers[request.Method]; isHandled {
+		handle(s, responseWriter, request, target)
+	} else if request.Method == http.MethodOptions {
 		allowed := []string{http.MethodOptions}
 		for method := range handlers {
 			allowed = append(allowed, method)
 		}
 		sort.Strings(allowed)
-		w.Header().Set("DAV", "1, 3, calendar-access, addressbook, extended-mkcol")
-		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		responseWriter.Header().Set("DAV", "1, 3, calendar-access, addressbook, extended-mkcol")
+		responseWriter.Header().Set("Allow", strings.Join(allowed, ", "))
 	} else {
-		http.Error(w, "The answer to OPTIONS lists the methods that the server supports.", http.StatusMethodNotAllowed)
+		http.Error(responseWriter, "The answer to OPTIONS lists the methods that the server supports.", http.StatusMethodNotAllowed)
 	}
 }

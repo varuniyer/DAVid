@@ -36,10 +36,10 @@ func (s *server) objectResponse(object resource, prop *element) (*element, error
 	return s.response(loaded, prop), err
 }
 
-func (s *server) report(w http.ResponseWriter, r *http.Request, target resource) {
-	body, err := parseXML(r.Body)
+func (s *server) report(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+	body, err := parseXML(request.Body)
 	if err != nil || body == nil {
-		http.Error(w, "REPORT takes an XML body.", http.StatusBadRequest)
+		http.Error(responseWriter, "REPORT takes an XML body.", http.StatusBadRequest)
 		return
 	}
 	var responses []*element
@@ -63,33 +63,33 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 			}
 			response, err := s.objectResponse(object, body.child("prop"))
 			if err != nil {
-				fail(w, err)
+				fail(responseWriter, err)
 				return
 			}
 			responses = append(responses, response)
 		}
 	case calendarQueryReport, addressBookQueryReport:
 		if target.level != collectionLevel {
-			http.Error(w, "A query takes a collection.", http.StatusForbidden)
+			http.Error(responseWriter, "A query takes a collection.", http.StatusForbidden)
 			return
 		}
 		paths, err := s.memberPaths(target)
 		if err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 		// A query without a filter, or with a filter that holds no test, takes every object.
 		filter := body.child("filter")
 		ranges := map[*element]timeRange{}
 		if err := readTimeRanges(filter, ranges); err != nil {
-			http.Error(w, "A time-range takes a start and an end of the form 20260310T170000Z.", http.StatusBadRequest)
+			http.Error(responseWriter, "A time-range takes a start and an end of the form 20260310T170000Z.", http.StatusBadRequest)
 			return
 		}
 		for _, path := range paths {
 			object, _ := resolve(path)
 			loaded, err := s.load(object)
 			if err != nil {
-				fail(w, err)
+				fail(responseWriter, err)
 				return
 			}
 			matched := true
@@ -132,13 +132,13 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 	case syncCollectionReport:
 		collection, err := s.load(target)
 		if err != nil || target.level != collectionLevel {
-			http.Error(w, "A sync takes a collection.", http.StatusForbidden)
+			http.Error(responseWriter, "A sync takes a collection.", http.StatusForbidden)
 			return
 		}
 		// A client's first sync sends an empty token or none, and takes every object the collection holds.
 		changed, err := s.memberPaths(target)
 		if err != nil {
-			fail(w, err)
+			fail(responseWriter, err)
 			return
 		}
 		var sent string
@@ -148,7 +148,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 		if sent != "" {
 			since, err := strconv.Atoi(strings.TrimPrefix(sent, syncTokenPrefix))
 			if err != nil || !strings.HasPrefix(sent, syncTokenPrefix) || since > collection.state.ChangeCount {
-				writeXML(w, http.StatusForbidden, dav("error", dav("valid-sync-token")))
+				writeXML(responseWriter, http.StatusForbidden, dav("error", dav("valid-sync-token")))
 				return
 			}
 			changed = nil
@@ -164,7 +164,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 		if nresults := body.child("limit").child("nresults"); nresults != nil {
 			limit, err := strconv.Atoi(strings.TrimSpace(nresults.Text))
 			if err != nil || limit < 1 {
-				http.Error(w, "A limit is a positive number of results.", http.StatusBadRequest)
+				http.Error(responseWriter, "A limit is a positive number of results.", http.StatusBadRequest)
 				return
 			}
 			if limit < len(changed) {
@@ -181,7 +181,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 			object, _ := resolve(path)
 			response, err := s.objectResponse(object, body.child("prop"))
 			if err != nil {
-				fail(w, err)
+				fail(responseWriter, err)
 				return
 			}
 			responses = append(responses, response)
@@ -190,8 +190,8 @@ func (s *server) report(w http.ResponseWriter, r *http.Request, target resource)
 		token.Name = davName(syncToken)
 		responses = append(responses, token)
 	default:
-		http.Error(w, "The server answers the query, multiget, and sync-collection reports.", http.StatusForbidden)
+		http.Error(responseWriter, "The server answers the query, multiget, and sync-collection reports.", http.StatusForbidden)
 		return
 	}
-	writeXML(w, http.StatusMultiStatus, dav("multistatus", responses...))
+	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
 }

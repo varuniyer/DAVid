@@ -97,13 +97,13 @@ func parseXML(reader io.Reader) (*element, error) {
 	}
 }
 
-func writeXML(w http.ResponseWriter, code int, root *element) {
+func writeXML(responseWriter http.ResponseWriter, code int, root *element) {
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
 	root.write(&buffer, true)
-	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.WriteHeader(code)
-	w.Write(buffer.Bytes())
+	responseWriter.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	responseWriter.WriteHeader(code)
+	responseWriter.Write(buffer.Bytes())
 }
 
 func (e *element) write(buffer *bytes.Buffer, isRoot bool) {
