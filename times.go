@@ -28,8 +28,8 @@ const dateLayout, utcLayout, localLayout = "20060102", "20060102T150405Z", "2006
 
 // readTime takes the offset of a DATE-TIME without Z from the location.
 func readTime(text string, location *time.Location) (time.Time, error) {
-	if at, err := time.Parse(utcLayout, text); err == nil {
-		return at, nil
+	if moment, err := time.Parse(utcLayout, text); err == nil {
+		return moment, nil
 	}
 	fields, err := time.Parse(localLayout, text)
 	return localTime(fields, location), err
@@ -54,16 +54,16 @@ func (line contentLine) times() ([]time.Time, error) {
 	}
 	var times []time.Time
 	for _, item := range strings.Split(line.value, ",") {
-		var at time.Time
+		var moment time.Time
 		var err error
 		switch line.valueParameter() {
 		case "DATE":
-			at, err = time.Parse(dateLayout, item)
+			moment, err = time.Parse(dateLayout, item)
 		case "DATE-TIME":
-			at, err = readTime(item, location)
+			moment, err = readTime(item, location)
 		case "PERIOD":
 			start, end, _ := strings.Cut(item, "/")
-			at, err = readTime(start, location)
+			moment, err = readTime(start, location)
 			if _, endError := readTime(end, location); err == nil && endError != nil {
 				_, err = readDuration(end)
 			}
@@ -73,7 +73,7 @@ func (line contentLine) times() ([]time.Time, error) {
 		if err != nil {
 			return nil, err
 		}
-		times = append(times, at)
+		times = append(times, moment)
 	}
 	return times, nil
 }

@@ -134,8 +134,8 @@ func (rule recurrenceRule) occurrences(start time.Time, lasting time.Duration, q
 	if queried.start != nil {
 		earliest = queried.start.Add(-lasting)
 	}
-	fieldsOf := func(at time.Time) time.Time {
-		return time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), 0, time.UTC)
+	fieldsOf := func(moment time.Time) time.Time {
+		return time.Date(moment.Year(), moment.Month(), moment.Day(), moment.Hour(), moment.Minute(), moment.Second(), 0, time.UTC)
 	}
 	first := fieldsOf(start)
 

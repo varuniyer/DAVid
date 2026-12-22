@@ -20,9 +20,9 @@ func TestLocalTimeFollowsRFC5545(t *testing.T) {
 		{"Australia/Sydney", "20260405T023000", "20260404T153000Z"},
 		{"Asia/Kolkata", "20260101T053000", "20260101T000000Z"},
 	} {
-		at, err := contentLine{value: tested.local, parameters: map[string][]string{"TZID": {tested.zone}}}.time()
-		if err != nil || at.UTC().Format("20060102T150405Z") != tested.utc {
-			t.Errorf("%s in %s read as %v, %v", tested.local, tested.zone, at.UTC(), err)
+		moment, err := contentLine{value: tested.local, parameters: map[string][]string{"TZID": {tested.zone}}}.time()
+		if err != nil || moment.UTC().Format("20060102T150405Z") != tested.utc {
+			t.Errorf("%s in %s read as %v, %v", tested.local, tested.zone, moment.UTC(), err)
 		}
 	}
 }
@@ -48,10 +48,10 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 					continue
 				}
 				compared++
-				at, err := line.time()
+				moment, err := line.time()
 				their, theirError := theirs.DateTime(time.UTC)
-				if err != nil || theirError != nil || !at.Equal(their) {
-					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, at, err, their, theirError)
+				if err != nil || theirError != nil || !moment.Equal(their) {
+					t.Fatalf("%s in %q read as %v, %v and go-ical read %v, %v", line.value, zone, moment, err, their, theirError)
 				}
 			}
 		}
@@ -66,10 +66,10 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 			line.parameters["VALUE"] = []string{tested.parameter}
 			theirs.Params.Set("VALUE", tested.parameter)
 		}
-		at, err := line.time()
+		moment, err := line.time()
 		their, theirError := theirs.DateTime(time.UTC)
 		if err == nil || theirError == nil {
-			t.Errorf("%s of the type %q read as %v, %v and go-ical read %v, %v", tested.value, tested.parameter, at, err, their, theirError)
+			t.Errorf("%s of the type %q read as %v, %v and go-ical read %v, %v", tested.value, tested.parameter, moment, err, their, theirError)
 		}
 	}
 	// A list holds values of one type, and a period stands under VALUE=PERIOD.

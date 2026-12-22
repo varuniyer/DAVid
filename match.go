@@ -25,11 +25,11 @@ func readTimeRanges(filter *element, ranges map[*element]timeRange) error {
 		var queried timeRange
 		for name, bound := range map[string]**time.Time{"start": &queried.start, "end": &queried.end} {
 			if text, isStated := child.Attributes[name]; isStated {
-				at, err := time.Parse("20060102T150405Z", text)
+				moment, err := time.Parse("20060102T150405Z", text)
 				if err != nil {
 					return err
 				}
-				*bound = &at
+				*bound = &moment
 			}
 		}
 		ranges[child] = queried
@@ -37,17 +37,17 @@ func readTimeRanges(filter *element, ranges map[*element]timeRange) error {
 	return nil
 }
 
-func (queried timeRange) startsBefore(at time.Time) bool {
-	return queried.start == nil || queried.start.Before(at)
+func (queried timeRange) startsBefore(moment time.Time) bool {
+	return queried.start == nil || queried.start.Before(moment)
 }
-func (queried timeRange) startsBy(at time.Time) bool {
-	return queried.start == nil || !queried.start.After(at)
+func (queried timeRange) startsBy(moment time.Time) bool {
+	return queried.start == nil || !queried.start.After(moment)
 }
-func (queried timeRange) endsAfter(at time.Time) bool {
-	return queried.end == nil || queried.end.After(at)
+func (queried timeRange) endsAfter(moment time.Time) bool {
+	return queried.end == nil || queried.end.After(moment)
 }
-func (queried timeRange) endsFrom(at time.Time) bool {
-	return queried.end == nil || !queried.end.Before(at)
+func (queried timeRange) endsFrom(moment time.Time) bool {
+	return queried.end == nil || !queried.end.Before(moment)
 }
 
 // overlaps applies RFC 4791 section 9.9's rule for a component that lasts from start to end, where
@@ -85,11 +85,11 @@ var propertiesOfOtherTypes = []string{"ATTACH", "GEO", "PERCENT-COMPLETE", "PRIO
 	"CREATED", "DTSTAMP", "LAST-MODIFIED", "SEQUENCE"}
 
 // A candidate is one property of a component or one field of a card, which a prop-filter tests.
-// Its at is the time of a property whose value is a date or a date-time.
+// Its moment is the time of a property whose value is a date or a date-time.
 type candidate struct {
 	value      string
 	parameters map[string][]string
-	at         *time.Time
+	moment     *time.Time
 }
 
 // propertyMatches applies a prop-filter to the properties of its name. It passes when one of them
@@ -106,7 +106,7 @@ func propertyMatches(propFilter *element, candidates []candidate, requiresAll bo
 			case "text-match":
 				isPassed = textMatches(test, tested.value)
 			case "time-range":
-				isPassed = tested.at != nil && ranges[test].overlaps(*tested.at, *tested.at)
+				isPassed = tested.moment != nil && ranges[test].overlaps(*tested.moment, *tested.moment)
 			case "param-filter":
 				// A param-filter passes when one value of its parameter passes its text-match, or
 				// with is-not-defined when the property has no value for the parameter.
@@ -154,11 +154,11 @@ func componentMatches(filter *element, subject *component, siblings []*component
 			startIsDate := false
 			for _, name := range []string{"DTSTART", "DTEND", "DUE", "COMPLETED", "CREATED"} {
 				if line := subject.first(name); line != nil {
-					at, err := line.time()
+					moment, err := line.time()
 					if err != nil {
 						return false, err
 					}
-					times[name] = at
+					times[name] = moment
 					startIsDate = startIsDate || (name == "DTSTART" && line.valueParameter() == "DATE")
 				}
 			}
@@ -256,8 +256,8 @@ func componentMatches(filter *element, subject *component, siblings []*component
 					(types == nil && !slices.Contains(propertiesOfOtherTypes, name)) {
 					tested.value = unescapeText(line.value)
 				}
-				if at, err := line.time(); err == nil {
-					tested.at = &at
+				if moment, err := line.time(); err == nil {
+					tested.moment = &moment
 				}
 				candidates = append(candidates, tested)
 			}
