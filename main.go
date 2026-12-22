@@ -19,12 +19,12 @@ import (
 	"unsafe"
 )
 
-// A server's mutex admits one request at a time under /calendars/ and /addressbooks/, so each of those requests reads and writes the files alone.
+// A server's requestMutex admits one request at a time under /calendars/ and /addressbooks/, so each of those requests reads and writes the files alone.
 type server struct {
 	dataDirectory string
 	user          string
 	passwordCheck *passwordCheck
-	mutex         sync.Mutex
+	requestMutex  sync.Mutex
 }
 
 func hashCommand() {

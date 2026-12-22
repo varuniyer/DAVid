@@ -83,7 +83,7 @@ func failFiles(responseWriter http.ResponseWriter, err error) {
 	fail(responseWriter, err)
 }
 
-// serveFiles answers the files tree's requests without the server's mutex, because a transfer of a large
+// serveFiles answers the files tree's requests without the server's requestMutex, because a transfer of a large
 // file would hold every calendar request.
 func (davServer *server) serveFiles(responseWriter http.ResponseWriter, request *http.Request) {
 	name, isName := filesName(request.URL.Path)
@@ -92,9 +92,9 @@ func (davServer *server) serveFiles(responseWriter http.ResponseWriter, request 
 		return
 	}
 	// The server's read and write timeouts end a transfer that takes a minute, which a large file needs.
-	controller := http.NewResponseController(responseWriter)
-	controller.SetReadDeadline(time.Time{})
-	controller.SetWriteDeadline(time.Time{})
+	responseController := http.NewResponseController(responseWriter)
+	responseController.SetReadDeadline(time.Time{})
+	responseController.SetWriteDeadline(time.Time{})
 	if err := os.MkdirAll(filepath.Join(davServer.dataDirectory, filesHome), 0o700); err != nil {
 		fail(responseWriter, err)
 		return

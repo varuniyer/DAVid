@@ -9,6 +9,6 @@ david serves a tree of ordinary files under `/files/`, for a WebDAV client such 
 - A request names a path inside the tree alone. david opens the tree with `os.Root`, which refuses a path that leaves it, a symbolic link's target included, and a request that follows such a link answers 500 and logs the error.
 - COPY and MOVE take a `Destination` path in the tree and delete an existing destination first, unless the request's `Overwrite` is `F`, which gets 412. A COPY of a directory copies its regular files and directories, and a MOVE renames it. A MOVE or COPY of a directory into itself answers 403.
 - david stores a file with the modification time of its upload and ignores the `X-OC-Mtime` header, so rclone's WebDAV remote takes `vendor = other`, which compares sizes alone.
-- The tree's requests run outside the server's mutex, so a large transfer leaves the calendar requests free, and they take a file of any size that the disk holds. A write that fills the disk answers 507.
+- The tree's requests run outside the server's requestMutex, so a large transfer leaves the calendar requests free, and they take a file of any size that the disk holds. A write that fills the disk answers 507.
 
 An rclone remote for the tree takes the URL `http://127.0.0.1:5232/files`, the user's name and password, and `vendor = other`. [Tests](tests.md) describes `client-tests/rclone.sh`, which syncs through such a remote.

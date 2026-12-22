@@ -55,8 +55,8 @@ func (davServer *server) ServeHTTP(responseWriter http.ResponseWriter, request *
 		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
-	davServer.mutex.Lock()
-	defer davServer.mutex.Unlock()
+	davServer.requestMutex.Lock()
+	defer davServer.requestMutex.Unlock()
 	request.Body = http.MaxBytesReader(responseWriter, request.Body, 10<<20)
 	if handle, isHandled := handlers[request.Method]; isHandled {
 		handle(davServer, responseWriter, request, target)

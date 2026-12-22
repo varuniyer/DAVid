@@ -113,13 +113,13 @@ func readComponent(content []byte) (*component, error) {
 		case root != nil && len(open) == 0:
 			return nil, errors.New("The content holds lines after its component's END.")
 		case read.name == "BEGIN":
-			begun := &component{name: strings.ToUpper(read.value)}
+			startedComponent := &component{name: strings.ToUpper(read.value)}
 			if root == nil {
-				root = begun
+				root = startedComponent
 			} else {
-				open[len(open)-1].children = append(open[len(open)-1].children, begun)
+				open[len(open)-1].children = append(open[len(open)-1].children, startedComponent)
 			}
-			open = append(open, begun)
+			open = append(open, startedComponent)
 		case root == nil:
 			return nil, errors.New("The content starts with a BEGIN line.")
 		case read.name == "END":

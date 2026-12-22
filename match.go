@@ -190,13 +190,13 @@ func componentMatches(filter *element, subject *component, siblings []*component
 				// EXDATE removes the time it names, and a sibling removes the time its RECURRENCE-ID names.
 				added, removed := []time.Time{start}, []time.Time{}
 				isReplacement := subject.first("RECURRENCE-ID") != nil
-				for _, holder := range append([]*component{subject}, siblings...) {
-					for _, line := range holder.lines {
+				for _, searchedComponent := range append([]*component{subject}, siblings...) {
+					for _, line := range searchedComponent.lines {
 						var list *[]time.Time
 						switch {
-						case holder == subject && line.name == "RDATE":
+						case searchedComponent == subject && line.name == "RDATE":
 							list = &added
-						case holder == subject && line.name == "EXDATE", holder != subject && holder.name == subject.name && !isReplacement && line.name == "RECURRENCE-ID":
+						case searchedComponent == subject && line.name == "EXDATE", searchedComponent != subject && searchedComponent.name == subject.name && !isReplacement && line.name == "RECURRENCE-ID":
 							list = &removed
 						default:
 							continue
