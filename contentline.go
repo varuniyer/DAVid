@@ -22,9 +22,9 @@ type component struct {
 	children []*component
 }
 
-func (c *component) all(name string) []contentLine {
+func (contentComponent *component) all(name string) []contentLine {
 	var matches []contentLine
-	for _, held := range c.lines {
+	for _, held := range contentComponent.lines {
 		if held.name == name {
 			matches = append(matches, held)
 		}
@@ -32,16 +32,16 @@ func (c *component) all(name string) []contentLine {
 	return matches
 }
 
-func (c *component) first(name string) *contentLine {
-	if matches := c.all(name); len(matches) > 0 {
+func (contentComponent *component) first(name string) *contentLine {
+	if matches := contentComponent.all(name); len(matches) > 0 {
 		return &matches[0]
 	}
 	return nil
 }
 
 // objectComponents returns the components of a calendar object other than its time zones.
-func (c *component) objectComponents() []*component {
-	return slices.DeleteFunc(slices.Clone(c.children), func(child *component) bool { return child.name == "VTIMEZONE" })
+func (contentComponent *component) objectComponents() []*component {
+	return slices.DeleteFunc(slices.Clone(contentComponent.children), func(child *component) bool { return child.name == "VTIMEZONE" })
 }
 
 // readContentLine reads one unfolded content line: a name, parameters that each hold values between

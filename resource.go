@@ -33,13 +33,13 @@ func directoryPath(names ...string) string {
 	return "/" + strings.Join(append(names, ""), "/")
 }
 
-func (r resource) collectionOf() resource {
-	return resource{path: directoryPath(r.home, r.collection), level: collectionLevel, home: r.home, collection: r.collection}
+func (davResource resource) collectionOf() resource {
+	return resource{path: directoryPath(davResource.home, davResource.collection), level: collectionLevel, home: davResource.home, collection: davResource.collection}
 }
 
 // memberPath is the URL path of a home's collection or a collection's object of that name.
-func (r resource) memberPath(name string) string {
-	return r.path + name
+func (davResource resource) memberPath(name string) string {
+	return davResource.path + name
 }
 
 func isHidden(name string) bool {
@@ -47,7 +47,7 @@ func isHidden(name string) bool {
 }
 
 func resolve(urlPath string) (resource, bool) {
-	segments := strings.FieldsFunc(urlPath, func(r rune) bool { return r == '/' })
+	segments := strings.FieldsFunc(urlPath, func(character rune) bool { return character == '/' })
 	for _, segment := range segments {
 		if isHidden(segment) || strings.ContainsRune(segment, 0) {
 			return resource{}, false
