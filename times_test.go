@@ -93,14 +93,14 @@ func TestTimesAgreeWithGoICal(t *testing.T) {
 }
 
 func TestDurationsAgreeWithGoICal(t *testing.T) {
-	random := rand.New(rand.NewSource(1))
+	randomSource := rand.New(rand.NewSource(1))
 	texts := []string{"P1W", "-PT15M", "P1DT2H30M", "+P2D", "PT0S", "P15DT5H0M20S"}
 	for count := 0; count < 500; count++ {
-		text := []string{"", "-", "+"}[random.Intn(3)] + "P"
-		if random.Intn(2) == 0 {
-			text += string(rune('0'+random.Intn(10))) + "D"
+		text := []string{"", "-", "+"}[randomSource.Intn(3)] + "P"
+		if randomSource.Intn(2) == 0 {
+			text += string(rune('0'+randomSource.Intn(10))) + "D"
 		}
-		if clock := random.Intn(8); clock > 0 {
+		if clock := randomSource.Intn(8); clock > 0 {
 			// 5 stands for hours and seconds, a form outside the grammar, and 7 adds the minutes.
 			if clock == 5 {
 				clock = 7
@@ -108,7 +108,7 @@ func TestDurationsAgreeWithGoICal(t *testing.T) {
 			text += "T"
 			for index, unit := range "HMS" {
 				if clock&(1<<index) != 0 {
-					text += string(rune('1'+random.Intn(9))) + string(rune('0'+random.Intn(10))) + string(unit)
+					text += string(rune('1'+randomSource.Intn(9))) + string(rune('0'+randomSource.Intn(10))) + string(unit)
 				}
 			}
 		}

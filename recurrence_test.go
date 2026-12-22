@@ -122,7 +122,7 @@ func TestRecurrenceExamplesOfRFC5545(t *testing.T) {
 
 // The local starts and hours are from 04:00 on, so every occurrence is a local time that its zone has once.
 func TestRecurrenceAgreesWithRRuleGo(t *testing.T) {
-	random := rand.New(rand.NewSource(1))
+	randomSource := rand.New(rand.NewSource(1))
 	var zones []*time.Location
 	for _, name := range []string{"UTC", "America/New_York", "Europe/Berlin", "Australia/Sydney"} {
 		zone, err := time.LoadLocation(name)
@@ -131,23 +131,23 @@ func TestRecurrenceAgreesWithRRuleGo(t *testing.T) {
 		}
 		zones = append(zones, zone)
 	}
-	// windows holds the hours of occurrences that the test compares for each frequency.
-	windows := []int{1, 24, 24 * 30, 24 * 800, 24 * 2000, 24 * 5000, 24 * 15000}
+	// occurrenceWindowHours holds the hours of occurrences that the test compares for each frequency.
+	occurrenceWindowHours := []int{1, 24, 24 * 30, 24 * 800, 24 * 2000, 24 * 5000, 24 * 15000}
 	compared, withOccurrences := 0, 0
 	for count := 0; count < 5000; count++ {
-		frequency := random.Intn(len(frequencies))
+		frequency := randomSource.Intn(len(frequencies))
 		zone, earliestHour := zones[0], 0
 		if frequency >= daily {
-			zone, earliestHour = zones[random.Intn(len(zones))], 4
+			zone, earliestHour = zones[randomSource.Intn(len(zones))], 4
 		}
-		start := time.Date(1997+random.Intn(34), time.Month(1+random.Intn(12)), 1+random.Intn(31),
-			earliestHour+random.Intn(24-earliestHour), random.Intn(60), random.Intn(60), 0, zone)
+		start := time.Date(1997+randomSource.Intn(34), time.Month(1+randomSource.Intn(12)), 1+randomSource.Intn(31),
+			earliestHour+randomSource.Intn(24-earliestHour), randomSource.Intn(60), randomSource.Intn(60), 0, zone)
 		// The rule's parts are ones that RFC 5545 allows together under its frequency.
 		parts := []string{"FREQ=" + frequencies[frequency]}
 		list := func(name string, least, greatest, most int) {
 			var numbers []string
-			for length := 1 + random.Intn(most); length > 0; length-- {
-				number := fmt.Sprint(least + random.Intn(greatest-least+1))
+			for length := 1 + randomSource.Intn(most); length > 0; length-- {
+				number := fmt.Sprint(least + randomSource.Intn(greatest-least+1))
 				if number != "0" || least == 0 {
 					numbers = append(numbers, number)
 				}
@@ -160,78 +160,78 @@ func TestRecurrenceAgreesWithRRuleGo(t *testing.T) {
 			}
 			parts = append(parts, name+"="+strings.Join(numbers, ","))
 		}
-		chance := func(outOf int) bool { return random.Intn(outOf) == 0 }
-		if chance(2) {
-			parts = append(parts, fmt.Sprintf("INTERVAL=%d", 2+random.Intn(3)))
+		oneIn := func(outOf int) bool { return randomSource.Intn(outOf) == 0 }
+		if oneIn(2) {
+			parts = append(parts, fmt.Sprintf("INTERVAL=%d", 2+randomSource.Intn(3)))
 		}
-		switch random.Intn(3) {
+		switch randomSource.Intn(3) {
 		case 0:
-			parts = append(parts, fmt.Sprintf("COUNT=%d", 1+random.Intn(40)))
+			parts = append(parts, fmt.Sprintf("COUNT=%d", 1+randomSource.Intn(40)))
 		case 1:
-			parts = append(parts, "UNTIL="+start.Add(time.Duration(random.Int63n(int64(20*periodSeconds[min(frequency, weekly)]))+1)*5*time.Second).UTC().Format("20060102T150405Z"))
+			parts = append(parts, "UNTIL="+start.Add(time.Duration(randomSource.Int63n(int64(20*periodSeconds[min(frequency, weekly)]))+1)*5*time.Second).UTC().Format("20060102T150405Z"))
 		}
 		// Under WEEKLY, BYSETPOS comes with a week that starts on the start's weekday.
-		weekStartsAtStart := frequency == weekly && chance(2)
+		weekStartsAtStart := frequency == weekly && oneIn(2)
 		if weekStartsAtStart {
 			parts = append(parts, "WKST="+weekdayNames[start.Weekday()])
-		} else if chance(3) {
-			parts = append(parts, "WKST="+weekdayNames[random.Intn(7)])
+		} else if oneIn(3) {
+			parts = append(parts, "WKST="+weekdayNames[randomSource.Intn(7)])
 		}
 		selects := false
-		if chance(3) {
+		if oneIn(3) {
 			list("BYMONTH", 1, 12, 4)
 		}
-		hasWeekNumbers := frequency == yearly && chance(5)
+		hasWeekNumbers := frequency == yearly && oneIn(5)
 		// BYWEEKNO comes with BYDAY and holds the weeks that lie in one year.
 		if hasWeekNumbers {
 			list("BYWEEKNO", 2, 51, 3)
 		}
-		if (frequency == yearly || frequency < daily) && !hasWeekNumbers && chance(5) {
+		if (frequency == yearly || frequency < daily) && !hasWeekNumbers && oneIn(5) {
 			list("BYYEARDAY", -366, 366, 4)
 			selects = true
 		}
-		if frequency != weekly && !hasWeekNumbers && chance(4) {
+		if frequency != weekly && !hasWeekNumbers && oneIn(4) {
 			list("BYMONTHDAY", -31, 31, 4)
 			selects = true
 		}
-		if hasWeekNumbers || chance(3) {
+		if hasWeekNumbers || oneIn(3) {
 			// A list has an ordinal on every weekday or on none, and an ordinal that every month reaches.
 			ordinals := []string{""}
-			if frequency >= monthly && !hasWeekNumbers && chance(2) {
+			if frequency >= monthly && !hasWeekNumbers && oneIn(2) {
 				ordinals = []string{"1", "2", "3", "4", "-1", "-2", "-4"}
 				if frequency == yearly && !slices.ContainsFunc(parts, func(part string) bool { return strings.HasPrefix(part, "BYMONTH=") }) {
 					ordinals = append(ordinals, "20", "-10", "53")
 				}
 			}
 			var days []string
-			for length := 1 + random.Intn(3); length > 0; length-- {
-				days = append(days, ordinals[random.Intn(len(ordinals))]+weekdayNames[random.Intn(7)])
+			for length := 1 + randomSource.Intn(3); length > 0; length-- {
+				days = append(days, ordinals[randomSource.Intn(len(ordinals))]+weekdayNames[randomSource.Intn(7)])
 			}
 			parts = append(parts, "BYDAY="+strings.Join(days, ","))
 			selects = true
 		}
-		if chance(4) {
+		if oneIn(4) {
 			list("BYHOUR", earliestHour, 23, 3)
 			selects = true
 		}
-		if chance(4) {
+		if oneIn(4) {
 			list("BYMINUTE", 0, 59, 3)
 			selects = true
 		}
-		if chance(5) {
+		if oneIn(5) {
 			list("BYSECOND", 0, 59, 2)
 			selects = true
 		}
-		if selects && (frequency != weekly || weekStartsAtStart) && chance(3) {
+		if selects && (frequency != weekly || weekStartsAtStart) && oneIn(3) {
 			list("BYSETPOS", -3, 3, 2)
 		}
 		rule := strings.Join(parts, ";")
 		// A rule without COUNT is also compared from a later time, which its expansion starts near.
 		earliest := start
-		if !strings.Contains(rule, "COUNT") && random.Intn(2) == 0 {
-			earliest = start.Add(time.Duration(random.Intn(3*windows[frequency])) * time.Hour)
+		if !strings.Contains(rule, "COUNT") && randomSource.Intn(2) == 0 {
+			earliest = start.Add(time.Duration(randomSource.Intn(3*occurrenceWindowHours[frequency])) * time.Hour)
 		}
-		ours, theirs := occurrencesBetween(t, rule, start, earliest, earliest.Add(time.Duration(windows[frequency])*time.Hour))
+		ours, theirs := occurrencesBetween(t, rule, start, earliest, earliest.Add(time.Duration(occurrenceWindowHours[frequency])*time.Hour))
 		if !sameInstants(ours, theirs) {
 			t.Errorf("%s from %v after %v gives %v, and rrule-go gives %v", rule, start, earliest, ours, theirs)
 		}
