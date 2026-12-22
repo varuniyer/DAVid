@@ -167,14 +167,14 @@ var fileProperties = []fileProperty{
 }
 
 // filesResponse answers for one file or directory with the properties that the prop element names, or all of them without one.
-func filesResponse(name string, information fs.FileInfo, prop *element) *element {
+func filesResponse(name string, information fs.FileInfo, propertyElement *element) *element {
 	var requested []xml.Name
-	if prop == nil {
+	if propertyElement == nil {
 		for _, known := range fileProperties {
 			requested = append(requested, davName(known.name))
 		}
 	} else {
-		for _, listed := range prop.Children {
+		for _, listed := range propertyElement.Children {
 			requested = append(requested, listed.Name)
 		}
 	}

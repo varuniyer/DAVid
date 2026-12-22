@@ -94,13 +94,13 @@ type candidate struct {
 
 // propertyMatches applies a prop-filter to the properties of its name. It passes when one of them
 // passes the filter's tests, or with is-not-defined when the object has no property of that name.
-func propertyMatches(propFilter *element, candidates []candidate, requiresAll bool, ranges map[*element]timeRange) bool {
-	if propFilter.child("is-not-defined") != nil {
+func propertyMatches(propertyFilter *element, candidates []candidate, requiresAll bool, ranges map[*element]timeRange) bool {
+	if propertyFilter.child("is-not-defined") != nil {
 		return len(candidates) == 0
 	}
 	for _, tested := range candidates {
 		passed, total := 0, 0
-		for _, test := range propFilter.Children {
+		for _, test := range propertyFilter.Children {
 			isPassed := false
 			switch test.Name.Local {
 			case "text-match":

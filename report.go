@@ -28,12 +28,12 @@ const (
 )
 
 // objectResponse answers for one object, with 404 for an object that its collection lacks.
-func (davServer *server) objectResponse(object resource, prop *element) (*element, error) {
+func (davServer *server) objectResponse(object resource, propertyElement *element) (*element, error) {
 	loaded, err := davServer.load(object)
 	if errors.Is(err, fs.ErrNotExist) {
 		return dav("response", href(object.path), status(http.StatusNotFound)), nil
 	}
-	return davServer.response(loaded, prop), err
+	return davServer.response(loaded, propertyElement), err
 }
 
 func (davServer *server) report(responseWriter http.ResponseWriter, request *http.Request, target resource) {
@@ -100,16 +100,16 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 					continue
 				}
 				passed, total := 0, 0
-				for _, propFilter := range filter.Children {
-					if propFilter.Name.Local != "prop-filter" {
+				for _, propertyFilter := range filter.Children {
+					if propertyFilter.Name.Local != "prop-filter" {
 						continue
 					}
 					var candidates []candidate
-					for _, line := range card.all(strings.ToUpper(propFilter.Attributes["name"])) {
+					for _, line := range card.all(strings.ToUpper(propertyFilter.Attributes["name"])) {
 						candidates = append(candidates, candidate{value: unescapeText(line.value), parameters: line.parameters})
 					}
 					total++
-					if propertyMatches(propFilter, candidates, propFilter.Attributes["test"] == "allof", ranges) {
+					if propertyMatches(propertyFilter, candidates, propertyFilter.Attributes["test"] == "allof", ranges) {
 						passed++
 					}
 				}
@@ -161,8 +161,8 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 		}
 		// RFC 6578 section 3.6: a truncated report takes the earliest changes, answers 507 for the
 		// collection, and gives the token of the last change it takes.
-		if nresults := body.child("limit").child("nresults"); nresults != nil {
-			limit, err := strconv.Atoi(strings.TrimSpace(nresults.Text))
+		if resultLimit := body.child("limit").child("nresults"); resultLimit != nil {
+			limit, err := strconv.Atoi(strings.TrimSpace(resultLimit.Text))
 			if err != nil || limit < 1 {
 				http.Error(responseWriter, "A limit is a positive number of results.", http.StatusBadRequest)
 				return

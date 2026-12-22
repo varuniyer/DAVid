@@ -199,16 +199,16 @@ func propertyResponse(path string, found, missing *element) *element {
 // response answers for one resource: the properties it has under 200 and, of those that the prop
 // element names, the rest under 404. A request without a prop element takes every property that
 // the resource has, apart from those on request.
-func (davServer *server) response(loaded loadedResource, prop *element) *element {
+func (davServer *server) response(loaded loadedResource, propertyElement *element) *element {
 	var names []xml.Name
-	if prop == nil {
+	if propertyElement == nil {
 		for _, known := range properties {
 			if !known.isOnRequest {
 				names = append(names, known.name)
 			}
 		}
 	} else {
-		for _, requested := range prop.Children {
+		for _, requested := range propertyElement.Children {
 			names = append(names, requested.Name)
 		}
 	}
@@ -221,7 +221,7 @@ func (davServer *server) response(loaded loadedResource, prop *element) *element
 				continue
 			}
 		}
-		if prop != nil {
+		if propertyElement != nil {
 			missing.Children = append(missing.Children, named(name))
 		}
 	}

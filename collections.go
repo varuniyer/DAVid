@@ -10,12 +10,12 @@ import (
 
 // setProperties stores the properties under a prop element that a client can write, and it returns
 // the names it stored and the names it refused.
-func setProperties(state *collectionState, prop *element, isRemoval bool) (taken, refused *element) {
+func setProperties(state *collectionState, propertyElement *element, isRemoval bool) (taken, refused *element) {
 	taken, refused = dav("prop"), dav("prop")
-	if prop == nil {
+	if propertyElement == nil {
 		return taken, refused
 	}
-	for _, written := range prop.Children {
+	for _, written := range propertyElement.Children {
 		if known := knownProperty(written.Name); known != nil && known.set != nil {
 			var value *string
 			if !isRemoval {
@@ -70,8 +70,8 @@ func (davServer *server) makeCollection(responseWriter http.ResponseWriter, requ
 		return
 	}
 	state := collectionState{Changes: map[string]int{}}
-	prop := body.child("set").child("prop")
-	if set := prop.child("supported-calendar-component-set"); set != nil && target.home == calendarsHome {
+	propertyElement := body.child("set").child("prop")
+	if set := propertyElement.child("supported-calendar-component-set"); set != nil && target.home == calendarsHome {
 		components := []string{}
 		for _, listed := range set.Children {
 			if slices.Contains(calendarComponents, listed.Attributes["name"]) {
@@ -92,7 +92,7 @@ func (davServer *server) makeCollection(responseWriter http.ResponseWriter, requ
 		http.Error(responseWriter, "The collection exists.", http.StatusMethodNotAllowed)
 		return
 	}
-	setProperties(&state, prop, false)
+	setProperties(&state, propertyElement, false)
 	if err := davServer.saveState(target, state); err != nil {
 		fail(responseWriter, err)
 		return
