@@ -27,21 +27,21 @@ func principalLink(*server, loadedResource) *element {
 
 // at limits a property to the resources of one level.
 func at(only level, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
-	return func(s *server, loaded loadedResource) *element {
+	return func(davServer *server, loaded loadedResource) *element {
 		if loaded.level != only {
 			return nil
 		}
-		return value(s, loaded)
+		return value(davServer, loaded)
 	}
 }
 
 // under limits a property to the collections of one home.
 func under(home string, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
-	return at(collectionLevel, func(s *server, loaded loadedResource) *element {
+	return at(collectionLevel, func(davServer *server, loaded loadedResource) *element {
 		if loaded.home != home {
 			return nil
 		}
-		return value(s, loaded)
+		return value(davServer, loaded)
 	})
 }
 
@@ -103,10 +103,10 @@ var properties = []property{
 		}
 		return set
 	}},
-	{name: davName("displayname"), value: func(s *server, loaded loadedResource) *element {
+	{name: davName("displayname"), value: func(davServer *server, loaded loadedResource) *element {
 		switch {
 		case loaded.level == principalLevel:
-			return &element{Text: s.user}
+			return &element{Text: davServer.user}
 		case loaded.level == collectionLevel && loaded.state.DisplayName == nil:
 			return &element{Text: loaded.collection}
 		}
@@ -199,7 +199,7 @@ func propertyResponse(path string, found, missing *element) *element {
 // response answers for one resource: the properties it has under 200 and, of those that the prop
 // element names, the rest under 404. A request without a prop element takes every property that
 // the resource has, apart from those on request.
-func (s *server) response(loaded loadedResource, prop *element) *element {
+func (davServer *server) response(loaded loadedResource, prop *element) *element {
 	var names []xml.Name
 	if prop == nil {
 		for _, known := range properties {
@@ -215,7 +215,7 @@ func (s *server) response(loaded loadedResource, prop *element) *element {
 	found, missing := dav("prop"), dav("prop")
 	for _, name := range names {
 		if known := knownProperty(name); known != nil {
-			if content := known.value(s, loaded); content != nil {
+			if content := known.value(davServer, loaded); content != nil {
 				content.Name = name
 				found.Children = append(found.Children, content)
 				continue
@@ -228,7 +228,7 @@ func (s *server) response(loaded loadedResource, prop *element) *element {
 	return propertyResponse(loaded.path, found, missing)
 }
 
-func (s *server) propfind(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) propfind(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	body, err := parseXML(request.Body)
 	if err != nil {
 		http.Error(responseWriter, err.Error(), http.StatusBadRequest)
@@ -240,7 +240,7 @@ func (s *server) propfind(responseWriter http.ResponseWriter, request *http.Requ
 	if request.Header.Get("Depth") != "0" && target.level == rootLevel {
 		paths = append(paths, principalPath, directoryPath(calendarsHome), directoryPath(addressBooksHome))
 	} else if request.Header.Get("Depth") != "0" && (target.level == homeLevel || target.level == collectionLevel) {
-		members, err := s.memberPaths(target)
+		members, err := davServer.memberPaths(target)
 		if err != nil {
 			fail(responseWriter, err)
 			return
@@ -250,7 +250,7 @@ func (s *server) propfind(responseWriter http.ResponseWriter, request *http.Requ
 	var responses []*element
 	for index, path := range paths {
 		member, _ := resolve(path)
-		loaded, err := s.load(member)
+		loaded, err := davServer.load(member)
 		// A directory is a collection once it holds a state file.
 		if errors.Is(err, fs.ErrNotExist) && index > 0 {
 			continue
@@ -259,7 +259,7 @@ func (s *server) propfind(responseWriter http.ResponseWriter, request *http.Requ
 			fail(responseWriter, err)
 			return
 		}
-		responses = append(responses, s.response(loaded, body.child("prop")))
+		responses = append(responses, davServer.response(loaded, body.child("prop")))
 	}
 	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
 }

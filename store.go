@@ -34,29 +34,29 @@ func (state collectionState) components() []string {
 	return calendarComponents
 }
 
-func (s *server) location(target resource) string {
-	return filepath.Join(s.dataDirectory, target.home, target.collection, target.object)
+func (davServer *server) location(target resource) string {
+	return filepath.Join(davServer.dataDirectory, target.home, target.collection, target.object)
 }
 
-func (s *server) statePath(collection resource) string {
-	return filepath.Join(s.location(collection), ".david.json")
+func (davServer *server) statePath(collection resource) string {
+	return filepath.Join(davServer.location(collection), ".david.json")
 }
 
-func (s *server) loadState(target resource) (collectionState, error) {
+func (davServer *server) loadState(target resource) (collectionState, error) {
 	var state collectionState
-	content, err := os.ReadFile(s.statePath(target))
+	content, err := os.ReadFile(davServer.statePath(target))
 	if err != nil {
 		return state, err
 	}
 	return state, json.Unmarshal(content, &state)
 }
 
-func (s *server) saveState(target resource, state collectionState) error {
+func (davServer *server) saveState(target resource, state collectionState) error {
 	content, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	return writeFile(s.statePath(target), content)
+	return writeFile(davServer.statePath(target), content)
 }
 
 // writeFile replaces the file through a rename, so a reader sees the old content or the new.
@@ -70,8 +70,8 @@ func writeFile(path string, content []byte) error {
 
 // memberPaths lists the URL paths of a home's collections or a collection's objects, in ReadDir's
 // sorted order.
-func (s *server) memberPaths(target resource) ([]string, error) {
-	entries, err := os.ReadDir(s.location(target))
+func (davServer *server) memberPaths(target resource) ([]string, error) {
+	entries, err := os.ReadDir(davServer.location(target))
 	if errors.Is(err, fs.ErrNotExist) && target.level == homeLevel {
 		return nil, nil
 	}
@@ -96,22 +96,22 @@ type loadedResource struct {
 }
 
 // load reports fs.ErrNotExist for a missing collection or object.
-func (s *server) load(target resource) (loadedResource, error) {
+func (davServer *server) load(target resource) (loadedResource, error) {
 	loaded := loadedResource{resource: target}
 	if target.level < collectionLevel {
 		return loaded, nil
 	}
 	if target.level == collectionLevel {
-		state, err := s.loadState(target)
+		state, err := davServer.loadState(target)
 		loaded.state = state
 		return loaded, err
 	}
-	information, err := os.Stat(s.location(target))
+	information, err := os.Stat(davServer.location(target))
 	if err != nil {
 		return loaded, err
 	}
 	loaded.modified = information.ModTime()
-	loaded.content, err = os.ReadFile(s.location(target))
+	loaded.content, err = os.ReadFile(davServer.location(target))
 	return loaded, err
 }
 

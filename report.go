@@ -28,15 +28,15 @@ const (
 )
 
 // objectResponse answers for one object, with 404 for an object that its collection lacks.
-func (s *server) objectResponse(object resource, prop *element) (*element, error) {
-	loaded, err := s.load(object)
+func (davServer *server) objectResponse(object resource, prop *element) (*element, error) {
+	loaded, err := davServer.load(object)
 	if errors.Is(err, fs.ErrNotExist) {
 		return dav("response", href(object.path), status(http.StatusNotFound)), nil
 	}
-	return s.response(loaded, prop), err
+	return davServer.response(loaded, prop), err
 }
 
-func (s *server) report(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) report(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	body, err := parseXML(request.Body)
 	if err != nil || body == nil {
 		http.Error(responseWriter, "REPORT takes an XML body.", http.StatusBadRequest)
@@ -61,7 +61,7 @@ func (s *server) report(responseWriter http.ResponseWriter, request *http.Reques
 				responses = append(responses, absent)
 				continue
 			}
-			response, err := s.objectResponse(object, body.child("prop"))
+			response, err := davServer.objectResponse(object, body.child("prop"))
 			if err != nil {
 				fail(responseWriter, err)
 				return
@@ -73,7 +73,7 @@ func (s *server) report(responseWriter http.ResponseWriter, request *http.Reques
 			http.Error(responseWriter, "A query takes a collection.", http.StatusForbidden)
 			return
 		}
-		paths, err := s.memberPaths(target)
+		paths, err := davServer.memberPaths(target)
 		if err != nil {
 			fail(responseWriter, err)
 			return
@@ -87,7 +87,7 @@ func (s *server) report(responseWriter http.ResponseWriter, request *http.Reques
 		}
 		for _, path := range paths {
 			object, _ := resolve(path)
-			loaded, err := s.load(object)
+			loaded, err := davServer.load(object)
 			if err != nil {
 				fail(responseWriter, err)
 				return
@@ -126,17 +126,17 @@ func (s *server) report(responseWriter http.ResponseWriter, request *http.Reques
 				}
 			}
 			if matched {
-				responses = append(responses, s.response(loaded, body.child("prop")))
+				responses = append(responses, davServer.response(loaded, body.child("prop")))
 			}
 		}
 	case syncCollectionReport:
-		collection, err := s.load(target)
+		collection, err := davServer.load(target)
 		if err != nil || target.level != collectionLevel {
 			http.Error(responseWriter, "A sync takes a collection.", http.StatusForbidden)
 			return
 		}
 		// A client's first sync sends an empty token or none, and takes every object the collection holds.
-		changed, err := s.memberPaths(target)
+		changed, err := davServer.memberPaths(target)
 		if err != nil {
 			fail(responseWriter, err)
 			return
@@ -179,14 +179,14 @@ func (s *server) report(responseWriter http.ResponseWriter, request *http.Reques
 		}
 		for _, path := range changed {
 			object, _ := resolve(path)
-			response, err := s.objectResponse(object, body.child("prop"))
+			response, err := davServer.objectResponse(object, body.child("prop"))
 			if err != nil {
 				fail(responseWriter, err)
 				return
 			}
 			responses = append(responses, response)
 		}
-		token := knownProperty(davName(syncToken)).value(s, collection)
+		token := knownProperty(davName(syncToken)).value(davServer, collection)
 		token.Name = davName(syncToken)
 		responses = append(responses, token)
 	default:

@@ -10,30 +10,30 @@ import (
 )
 
 // recordChange is what a later sync learns of the object's write or deletion.
-func (s *server) recordChange(target resource) error {
+func (davServer *server) recordChange(target resource) error {
 	collection := target.collectionOf()
-	state, err := s.loadState(collection)
+	state, err := davServer.loadState(collection)
 	if err != nil {
 		return err
 	}
 	state.ChangeCount++
 	state.Changes[target.object] = state.ChangeCount
-	return s.saveState(collection, state)
+	return davServer.saveState(collection, state)
 }
 
-func (s *server) get(responseWriter http.ResponseWriter, _ *http.Request, target resource) {
+func (davServer *server) get(responseWriter http.ResponseWriter, _ *http.Request, target resource) {
 	if target.level != objectLevel {
 		http.Error(responseWriter, "GET takes an object.", http.StatusMethodNotAllowed)
 		return
 	}
-	loaded, err := s.load(target)
+	loaded, err := davServer.load(target)
 	if err != nil {
 		fail(responseWriter, err)
 		return
 	}
 	for _, known := range properties {
 		if known.header != "" {
-			responseWriter.Header().Set(known.header, known.value(s, loaded).Text)
+			responseWriter.Header().Set(known.header, known.value(davServer, loaded).Text)
 		}
 	}
 	responseWriter.Write(loaded.content)
@@ -61,12 +61,12 @@ func (state collectionState) takes(responseWriter http.ResponseWriter, root *com
 	return false
 }
 
-func (s *server) put(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) put(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	if target.level != objectLevel {
 		http.Error(responseWriter, "PUT takes an object.", http.StatusMethodNotAllowed)
 		return
 	}
-	state, err := s.loadState(target.collectionOf())
+	state, err := davServer.loadState(target.collectionOf())
 	if err != nil {
 		http.Error(responseWriter, "The collection is missing.", http.StatusConflict)
 		return
@@ -108,7 +108,7 @@ func (s *server) put(responseWriter http.ResponseWriter, request *http.Request, 
 	if target.home == calendarsHome && !state.takes(responseWriter, root) {
 		return
 	}
-	stored, err := os.ReadFile(s.location(target))
+	stored, err := os.ReadFile(davServer.location(target))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		fail(responseWriter, err)
 		return
@@ -121,11 +121,11 @@ func (s *server) put(responseWriter http.ResponseWriter, request *http.Request, 
 	if !meetsConditions(responseWriter, request, storedTag) {
 		return
 	}
-	if err := writeFile(s.location(target), content); err != nil {
+	if err := writeFile(davServer.location(target), content); err != nil {
 		fail(responseWriter, err)
 		return
 	}
-	if err := s.recordChange(target); err != nil {
+	if err := davServer.recordChange(target); err != nil {
 		fail(responseWriter, err)
 		return
 	}

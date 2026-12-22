@@ -34,10 +34,10 @@ func fail(responseWriter http.ResponseWriter, err error) {
 	http.Error(responseWriter, "The server failed to handle the request.", http.StatusInternalServerError)
 }
 
-func (s *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
+func (davServer *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
 	user, password, hasCredentials := request.BasicAuth()
-	if !hasCredentials || subtle.ConstantTimeCompare([]byte(user), []byte(s.user)) != 1 ||
-		!s.passwordCheck.accepts(password) {
+	if !hasCredentials || subtle.ConstantTimeCompare([]byte(user), []byte(davServer.user)) != 1 ||
+		!davServer.passwordCheck.accepts(password) {
 		responseWriter.Header().Set("WWW-Authenticate", `Basic realm="david", charset="UTF-8"`)
 		http.Error(responseWriter, "The request needs the user's name and password.", http.StatusUnauthorized)
 		return
@@ -47,7 +47,7 @@ func (s *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Req
 		return
 	}
 	if isFilesPath(request.URL.Path) {
-		s.serveFiles(responseWriter, request)
+		davServer.serveFiles(responseWriter, request)
 		return
 	}
 	target, isResource := resolve(request.URL.Path)
@@ -55,11 +55,11 @@ func (s *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Req
 		fail(responseWriter, fs.ErrNotExist)
 		return
 	}
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
+	davServer.mutex.Lock()
+	defer davServer.mutex.Unlock()
 	request.Body = http.MaxBytesReader(responseWriter, request.Body, 10<<20)
 	if handle, isHandled := handlers[request.Method]; isHandled {
-		handle(s, responseWriter, request, target)
+		handle(davServer, responseWriter, request, target)
 	} else if request.Method == http.MethodOptions {
 		allowed := []string{http.MethodOptions}
 		for method := range handlers {

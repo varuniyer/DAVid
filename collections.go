@@ -31,13 +31,13 @@ func setProperties(state *collectionState, prop *element, isRemoval bool) (taken
 	return taken, refused
 }
 
-func (s *server) proppatch(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) proppatch(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	body, err := parseXML(request.Body)
 	if err != nil || body == nil || target.level != collectionLevel {
 		http.Error(responseWriter, "PROPPATCH takes a property update for a collection.", http.StatusForbidden)
 		return
 	}
-	state, err := s.loadState(target)
+	state, err := davServer.loadState(target)
 	if err != nil {
 		fail(responseWriter, err)
 		return
@@ -52,14 +52,14 @@ func (s *server) proppatch(responseWriter http.ResponseWriter, request *http.Req
 			answer.Children = append(answer.Children, dav("propstat", refused, status(http.StatusForbidden)))
 		}
 	}
-	if err := s.saveState(target, state); err != nil {
+	if err := davServer.saveState(target, state); err != nil {
 		fail(responseWriter, err)
 		return
 	}
 	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", answer))
 }
 
-func (s *server) makeCollection(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) makeCollection(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	body, err := parseXML(request.Body)
 	if err != nil {
 		http.Error(responseWriter, err.Error(), http.StatusBadRequest)
@@ -84,38 +84,38 @@ func (s *server) makeCollection(responseWriter http.ResponseWriter, request *htt
 		}
 		state.Components = &components
 	}
-	if err := os.MkdirAll(filepath.Dir(s.location(target)), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(davServer.location(target)), 0o700); err != nil {
 		fail(responseWriter, err)
 		return
 	}
-	if err := os.Mkdir(s.location(target), 0o700); err != nil {
+	if err := os.Mkdir(davServer.location(target), 0o700); err != nil {
 		http.Error(responseWriter, "The collection exists.", http.StatusMethodNotAllowed)
 		return
 	}
 	setProperties(&state, prop, false)
-	if err := s.saveState(target, state); err != nil {
+	if err := davServer.saveState(target, state); err != nil {
 		fail(responseWriter, err)
 		return
 	}
 	responseWriter.WriteHeader(http.StatusCreated)
 }
 
-func (s *server) delete(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) delete(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	switch {
 	case target.level < collectionLevel:
 		http.Error(responseWriter, "DELETE takes a collection or an object.", http.StatusForbidden)
 		return
 	case target.level == collectionLevel:
-		if _, err := s.loadState(target); err != nil {
+		if _, err := davServer.loadState(target); err != nil {
 			fail(responseWriter, err)
 			return
 		}
-		if err := os.RemoveAll(s.location(target)); err != nil {
+		if err := os.RemoveAll(davServer.location(target)); err != nil {
 			fail(responseWriter, err)
 			return
 		}
 	default:
-		stored, err := os.ReadFile(s.location(target))
+		stored, err := os.ReadFile(davServer.location(target))
 		if err != nil {
 			fail(responseWriter, err)
 			return
@@ -124,11 +124,11 @@ func (s *server) delete(responseWriter http.ResponseWriter, request *http.Reques
 		if !meetsConditions(responseWriter, request, &storedTag) {
 			return
 		}
-		if err := os.Remove(s.location(target)); err != nil {
+		if err := os.Remove(davServer.location(target)); err != nil {
 			fail(responseWriter, err)
 			return
 		}
-		if err := s.recordChange(target); err != nil {
+		if err := davServer.recordChange(target); err != nil {
 			fail(responseWriter, err)
 			return
 		}

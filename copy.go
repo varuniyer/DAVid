@@ -7,7 +7,7 @@ import (
 )
 
 // The destination is the object path of the Destination header, in a collection of the source's home.
-func (s *server) copyOrMove(responseWriter http.ResponseWriter, request *http.Request, target resource) {
+func (davServer *server) copyOrMove(responseWriter http.ResponseWriter, request *http.Request, target resource) {
 	destination, isResource := resource{}, false
 	if destinationURL, err := url.Parse(request.Header.Get("Destination")); err == nil {
 		destination, isResource = resolve(destinationURL.Path)
@@ -16,12 +16,12 @@ func (s *server) copyOrMove(responseWriter http.ResponseWriter, request *http.Re
 		http.Error(responseWriter, request.Method+" takes an object and another object path of the same home.", http.StatusForbidden)
 		return
 	}
-	state, err := s.loadState(destination.collectionOf())
+	state, err := davServer.loadState(destination.collectionOf())
 	if err != nil {
 		http.Error(responseWriter, "The destination's collection is missing.", http.StatusConflict)
 		return
 	}
-	content, err := os.ReadFile(s.location(target))
+	content, err := os.ReadFile(davServer.location(target))
 	if err != nil {
 		fail(responseWriter, err)
 		return
@@ -36,7 +36,7 @@ func (s *server) copyOrMove(responseWriter http.ResponseWriter, request *http.Re
 			return
 		}
 	}
-	_, err = os.Stat(s.location(destination))
+	_, err = os.Stat(davServer.location(destination))
 	isReplacement := err == nil
 	storedTag := entityTag(content)
 	if !meetsConditions(responseWriter, request, &storedTag) {
@@ -46,20 +46,20 @@ func (s *server) copyOrMove(responseWriter http.ResponseWriter, request *http.Re
 		http.Error(responseWriter, "The destination exists and the request's Overwrite is F.", http.StatusPreconditionFailed)
 		return
 	}
-	if err := writeFile(s.location(destination), content); err != nil {
+	if err := writeFile(davServer.location(destination), content); err != nil {
 		fail(responseWriter, err)
 		return
 	}
-	if err := s.recordChange(destination); err != nil {
+	if err := davServer.recordChange(destination); err != nil {
 		fail(responseWriter, err)
 		return
 	}
 	if request.Method == "MOVE" {
-		if err := os.Remove(s.location(target)); err != nil {
+		if err := os.Remove(davServer.location(target)); err != nil {
 			fail(responseWriter, err)
 			return
 		}
-		if err := s.recordChange(target); err != nil {
+		if err := davServer.recordChange(target); err != nil {
 			fail(responseWriter, err)
 			return
 		}
