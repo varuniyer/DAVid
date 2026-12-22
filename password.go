@@ -30,12 +30,12 @@ func hashPassword(password string, iterations int, salt []byte) (string, error) 
 	return strings.Join([]string{passwordHashName, strconv.Itoa(iterations), encode(salt), encode(key)}, "$"), err
 }
 
-// A passwordCheck holds a password hash's fields, and the MAC of the last password that verified, under
+// A passwordCheck holds a password hash's fields, and the HMAC digest of the last password that verified, under
 // a key made for this process, so a repeated password costs one HMAC in place of the key derivation.
 type passwordCheck struct {
 	iterations int
 	salt, key  []byte
-	macKey     []byte
+	hmacKey    []byte
 	verified   atomic.Pointer[[]byte]
 }
 
@@ -56,20 +56,20 @@ func readPasswordHash(hash string) (*passwordCheck, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &passwordCheck{iterations: iterations, salt: salt, key: key, macKey: randomBytes(sha256.Size)}, nil
+	return &passwordCheck{iterations: iterations, salt: salt, key: key, hmacKey: randomBytes(sha256.Size)}, nil
 }
 
 func (check *passwordCheck) accepts(password string) bool {
-	mac := hmac.New(sha256.New, check.macKey)
-	mac.Write([]byte(password))
-	sum := mac.Sum(nil)
-	if verified := check.verified.Load(); verified != nil && hmac.Equal(sum, *verified) {
+	passwordHasher := hmac.New(sha256.New, check.hmacKey)
+	passwordHasher.Write([]byte(password))
+	digest := passwordHasher.Sum(nil)
+	if verified := check.verified.Load(); verified != nil && hmac.Equal(digest, *verified) {
 		return true
 	}
 	key, err := pbkdf2.Key(sha256.New, password, check.salt, check.iterations, len(check.key))
 	if err != nil || subtle.ConstantTimeCompare(key, check.key) != 1 {
 		return false
 	}
-	check.verified.Store(&sum)
+	check.verified.Store(&digest)
 	return true
 }

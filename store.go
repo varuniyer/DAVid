@@ -116,6 +116,6 @@ func (davServer *server) load(target resource) (loadedResource, error) {
 }
 
 func entityTag(content []byte) string {
-	sum := sha256.Sum256(content)
-	return `"` + hex.EncodeToString(sum[:16]) + `"`
+	digest := sha256.Sum256(content)
+	return `"` + hex.EncodeToString(digest[:16]) + `"`
 }
