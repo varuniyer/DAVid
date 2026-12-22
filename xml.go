@@ -36,25 +36,25 @@ func named(name xml.Name, children ...*element) *element {
 	return &element{Name: name, Children: children}
 }
 
-func (e *element) withText(text string) *element {
-	e.Text = text
-	return e
+func (xmlElement *element) withText(text string) *element {
+	xmlElement.Text = text
+	return xmlElement
 }
 
-func (e *element) withAttribute(key, value string) *element {
-	if e.Attributes == nil {
-		e.Attributes = map[string]string{}
+func (xmlElement *element) withAttribute(key, value string) *element {
+	if xmlElement.Attributes == nil {
+		xmlElement.Attributes = map[string]string{}
 	}
-	e.Attributes[key] = value
-	return e
+	xmlElement.Attributes[key] = value
+	return xmlElement
 }
 
 // child returns the first child with the local name, whatever its namespace, or nil.
-func (e *element) child(local string) *element {
-	if e == nil {
+func (xmlElement *element) child(local string) *element {
+	if xmlElement == nil {
 		return nil
 	}
-	for _, child := range e.Children {
+	for _, child := range xmlElement.Children {
 		if child.Name.Local == local {
 			return child
 		}
@@ -106,15 +106,15 @@ func writeXML(responseWriter http.ResponseWriter, code int, root *element) {
 	responseWriter.Write(buffer.Bytes())
 }
 
-func (e *element) write(buffer *bytes.Buffer, isRoot bool) {
-	tag := e.Name.Local
-	prefix, hasPrefix := prefixes[e.Name.Space]
+func (xmlElement *element) write(buffer *bytes.Buffer, isRoot bool) {
+	tag := xmlElement.Name.Local
+	prefix, hasPrefix := prefixes[xmlElement.Name.Space]
 	if hasPrefix {
 		tag = prefix + ":" + tag
 	}
 	buffer.WriteString("<" + tag)
 	if !hasPrefix {
-		writeAttribute(buffer, "xmlns", e.Name.Space)
+		writeAttribute(buffer, "xmlns", xmlElement.Name.Space)
 	}
 	if isRoot {
 		namespaces := make([]string, 0, len(prefixes))
@@ -126,21 +126,21 @@ func (e *element) write(buffer *bytes.Buffer, isRoot bool) {
 			writeAttribute(buffer, "xmlns:"+prefixes[namespace], namespace)
 		}
 	}
-	keys := make([]string, 0, len(e.Attributes))
-	for key := range e.Attributes {
+	keys := make([]string, 0, len(xmlElement.Attributes))
+	for key := range xmlElement.Attributes {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		writeAttribute(buffer, key, e.Attributes[key])
+		writeAttribute(buffer, key, xmlElement.Attributes[key])
 	}
-	if e.Text == "" && len(e.Children) == 0 {
+	if xmlElement.Text == "" && len(xmlElement.Children) == 0 {
 		buffer.WriteString("/>")
 		return
 	}
 	buffer.WriteString(">")
-	xml.EscapeText(buffer, []byte(e.Text))
-	for _, child := range e.Children {
+	xml.EscapeText(buffer, []byte(xmlElement.Text))
+	for _, child := range xmlElement.Children {
 		child.write(buffer, false)
 	}
 	buffer.WriteString("</" + tag + ">")
