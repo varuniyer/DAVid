@@ -25,19 +25,19 @@ func principalLink(*server, loadedResource) *element {
 	return &element{Children: []*element{href(principalPath)}}
 }
 
-// at limits a property to the resources of one level.
-func at(only level, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
+// limitedToLevel limits a property to the resources of one level.
+func limitedToLevel(requiredLevel level, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
 	return func(davServer *server, loaded loadedResource) *element {
-		if loaded.level != only {
+		if loaded.level != requiredLevel {
 			return nil
 		}
 		return value(davServer, loaded)
 	}
 }
 
-// under limits a property to the collections of one home.
-func under(home string, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
-	return at(collectionLevel, func(davServer *server, loaded loadedResource) *element {
+// limitedToHome limits a property to the collections of one home.
+func limitedToHome(home string, value func(*server, loadedResource) *element) func(*server, loadedResource) *element {
+	return limitedToLevel(collectionLevel, func(davServer *server, loaded loadedResource) *element {
 		if loaded.home != home {
 			return nil
 		}
@@ -55,7 +55,7 @@ func optional(text *string) *element {
 
 // objectData holds the content of an object of one home.
 func objectData(home string) func(*server, loadedResource) *element {
-	return at(objectLevel, func(_ *server, loaded loadedResource) *element {
+	return limitedToLevel(objectLevel, func(_ *server, loaded loadedResource) *element {
 		if loaded.home != home {
 			return nil
 		}
@@ -112,33 +112,33 @@ var properties = []property{
 		}
 		return optional(loaded.state.DisplayName)
 	}, set: func(state *collectionState, text *string) { state.DisplayName = text }},
-	{name: davName("principal-URL"), value: at(principalLevel, principalLink)},
-	{name: caldavName("calendar-home-set"), value: at(principalLevel, func(*server, loadedResource) *element {
+	{name: davName("principal-URL"), value: limitedToLevel(principalLevel, principalLink)},
+	{name: caldavName("calendar-home-set"), value: limitedToLevel(principalLevel, func(*server, loadedResource) *element {
 		return &element{Children: []*element{href(directoryPath(calendarsHome))}}
 	})},
-	{name: carddavName("addressbook-home-set"), value: at(principalLevel, func(*server, loadedResource) *element {
+	{name: carddavName("addressbook-home-set"), value: limitedToLevel(principalLevel, func(*server, loadedResource) *element {
 		return &element{Children: []*element{href(directoryPath(addressBooksHome))}}
 	})},
-	{name: caldavName("calendar-description"), value: under(calendarsHome, description), set: setDescription},
-	{name: carddavName("addressbook-description"), value: under(addressBooksHome, description), set: setDescription},
-	{name: xml.Name{Space: appleNamespace, Local: "calendar-color"}, value: under(calendarsHome, func(_ *server, loaded loadedResource) *element {
+	{name: caldavName("calendar-description"), value: limitedToHome(calendarsHome, description), set: setDescription},
+	{name: carddavName("addressbook-description"), value: limitedToHome(addressBooksHome, description), set: setDescription},
+	{name: xml.Name{Space: appleNamespace, Local: "calendar-color"}, value: limitedToHome(calendarsHome, func(_ *server, loaded loadedResource) *element {
 		return optional(loaded.state.Color)
 	}), set: func(state *collectionState, text *string) { state.Color = text }},
-	{name: caldavName("supported-calendar-component-set"), value: under(calendarsHome, func(_ *server, loaded loadedResource) *element {
+	{name: caldavName("supported-calendar-component-set"), value: limitedToHome(calendarsHome, func(_ *server, loaded loadedResource) *element {
 		components := &element{}
 		for _, component := range loaded.state.components() {
 			components.Children = append(components.Children, named(caldavName("comp")).withAttribute("name", component))
 		}
 		return components
 	})},
-	{name: carddavName("supported-address-data"), value: under(addressBooksHome, func(*server, loadedResource) *element {
+	{name: carddavName("supported-address-data"), value: limitedToHome(addressBooksHome, func(*server, loadedResource) *element {
 		versions := &element{}
 		for _, version := range []string{"3.0", "4.0"} {
 			versions.Children = append(versions.Children, named(carddavName("address-data-type")).withAttribute("content-type", "text/vcard").withAttribute("version", version))
 		}
 		return versions
 	})},
-	{name: davName("supported-report-set"), value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName("supported-report-set"), value: limitedToLevel(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		reports := []xml.Name{carddavName(addressBookQueryReport), carddavName(addressBookMultigetReport)}
 		if loaded.home == calendarsHome {
 			reports = []xml.Name{caldavName(calendarQueryReport), caldavName(calendarMultigetReport)}
@@ -150,25 +150,25 @@ var properties = []property{
 		}
 		return supported
 	})},
-	{name: davName(syncToken), value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName(syncToken), value: limitedToLevel(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: syncTokenPrefix + strconv.Itoa(loaded.state.ChangeCount)}
 	})},
-	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: at(collectionLevel, func(_ *server, loaded loadedResource) *element {
+	{name: xml.Name{Space: serverNamespace, Local: "getctag"}, value: limitedToLevel(collectionLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: strconv.Itoa(loaded.state.ChangeCount)}
 	})},
-	{name: davName("getetag"), header: "ETag", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName("getetag"), header: "ETag", value: limitedToLevel(objectLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: entityTag(loaded.content)}
 	})},
-	{name: davName("getcontenttype"), header: "Content-Type", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName("getcontenttype"), header: "Content-Type", value: limitedToLevel(objectLevel, func(_ *server, loaded loadedResource) *element {
 		if loaded.home == calendarsHome {
 			return &element{Text: "text/calendar; charset=utf-8"}
 		}
 		return &element{Text: "text/vcard; charset=utf-8"}
 	})},
-	{name: davName("getcontentlength"), value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName("getcontentlength"), value: limitedToLevel(objectLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: strconv.Itoa(len(loaded.content))}
 	})},
-	{name: davName("getlastmodified"), header: "Last-Modified", value: at(objectLevel, func(_ *server, loaded loadedResource) *element {
+	{name: davName("getlastmodified"), header: "Last-Modified", value: limitedToLevel(objectLevel, func(_ *server, loaded loadedResource) *element {
 		return &element{Text: loaded.modified.UTC().Format(http.TimeFormat)}
 	})},
 	{name: caldavName("calendar-data"), value: objectData(calendarsHome), isOnRequest: true},
