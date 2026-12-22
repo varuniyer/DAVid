@@ -4,7 +4,7 @@
 
 ```
 david hash > password-hash
-david -data /var/lib/david -user me -password-hash password-hash
+david -data-directory /var/lib/david -user me -password-hash password-hash
 ```
 
 david serves plain HTTP on `127.0.0.1:5232`, which `-listen` changes, and checks HTTP basic authentication on every request. Put a TLS server or a tunnel in front of it.

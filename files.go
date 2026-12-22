@@ -95,11 +95,11 @@ func (s *server) serveFiles(w http.ResponseWriter, r *http.Request) {
 	controller := http.NewResponseController(w)
 	controller.SetReadDeadline(time.Time{})
 	controller.SetWriteDeadline(time.Time{})
-	if err := os.MkdirAll(filepath.Join(s.data, filesHome), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.dataDirectory, filesHome), 0o700); err != nil {
 		fail(w, err)
 		return
 	}
-	files, err := os.OpenRoot(filepath.Join(s.data, filesHome))
+	files, err := os.OpenRoot(filepath.Join(s.dataDirectory, filesHome))
 	if err != nil {
 		fail(w, err)
 		return

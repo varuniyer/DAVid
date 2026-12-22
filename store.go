@@ -35,7 +35,7 @@ func (state collectionState) components() []string {
 }
 
 func (s *server) location(target resource) string {
-	return filepath.Join(s.data, target.home, target.collection, target.object)
+	return filepath.Join(s.dataDirectory, target.home, target.collection, target.object)
 }
 
 func (s *server) statePath(collection resource) string {

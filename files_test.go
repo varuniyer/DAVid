@@ -15,13 +15,13 @@ import (
 
 // filesClient serves a new data directory and returns a WebDAV client for the server with the data directory and the server's URL.
 func filesClient(t *testing.T) (*webdav.Client, string, string) {
-	data := t.TempDir()
-	url, authenticated := startAt(t, data)
+	dataDirectory := t.TempDir()
+	url, authenticated := startAt(t, dataDirectory)
 	client, err := webdav.NewClient(authenticated, url)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client, data, url
+	return client, dataDirectory, url
 }
 
 func write(t *testing.T, client *webdav.Client, name, content string) {
@@ -63,7 +63,7 @@ func listed(t *testing.T, client *webdav.Client, name string) []string {
 }
 
 func TestFilesRoundTrip(t *testing.T) {
-	client, data, _ := filesClient(t)
+	client, dataDirectory, _ := filesClient(t)
 	ctx := context.Background()
 	if err := client.Mkdir(ctx, "/files/docs"); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestFilesRoundTrip(t *testing.T) {
 	if got, want := listed(t, client, "/files/docs"), []string{"/files/docs/", "/files/docs/a.txt"}; !slices.Equal(got, want) {
 		t.Fatalf("the listing of /docs is %v, want %v", got, want)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(data, filesHome, "docs")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(filepath.Join(dataDirectory, filesHome, "docs")); len(entries) != 1 {
 		t.Fatalf("the directory holds %d entries after two uploads, want the file alone", len(entries))
 	}
 	if err := client.RemoveAll(ctx, "/files/docs", nil); err != nil {
@@ -127,15 +127,15 @@ func TestFilesCopyAndMove(t *testing.T) {
 }
 
 func TestFilesRefusals(t *testing.T) {
-	_, data, url := filesClient(t)
+	_, dataDirectory, url := filesClient(t)
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(data, filesHome), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dataDirectory, filesHome), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(data, filesHome, "escape")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(dataDirectory, filesHome, "escape")); err != nil {
 		t.Fatal(err)
 	}
 	for _, refused := range []struct {
@@ -169,7 +169,7 @@ func TestFilesRefusals(t *testing.T) {
 	if content, err := os.ReadFile(filepath.Join(outside, "secret")); err != nil || string(content) != "secret" {
 		t.Errorf("the file outside the files tree reads %q, %v", content, err)
 	}
-	if entries, _ := os.ReadDir(data); len(entries) != 1 || entries[0].Name() != filesHome {
+	if entries, _ := os.ReadDir(dataDirectory); len(entries) != 1 || entries[0].Name() != filesHome {
 		t.Errorf("the data directory holds %v, want the files tree alone", entries)
 	}
 }

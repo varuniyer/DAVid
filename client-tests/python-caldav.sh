@@ -9,7 +9,7 @@ trap 'kill $server; rm -rf "$work"' EXIT
 mkdir "$work/data"
 # "david hash" reads the password from a terminal alone, so script runs it on a pseudoterminal.
 script --quiet --return --command "'$david' hash > '$work/hash'" /dev/null <<< 'client-test-password' > /dev/null
-"$david" -listen 127.0.0.1:5234 -data "$work/data" -user tester -password-hash "$work/hash" &
+"$david" -listen 127.0.0.1:5234 -data-directory "$work/data" -user tester -password-hash "$work/hash" &
 server=$!
 
 # GitHub redirects the page of the latest release to the page of its tag.

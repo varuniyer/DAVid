@@ -16,7 +16,7 @@ You need Go and a checkout of this repository.
    ```
 3. Start the server with a data directory and a user name (see [Running](docs/running.md)):
    ```
-   ./david -data data -user me -password-hash password-hash
+   ./david -data-directory data -user me -password-hash password-hash
    ```
 4. In another terminal, ask for the principal, and type the password when curl asks. The answer is a multistatus that names `/principal/`. A CalDAV or CardDAV client takes the same address, user name, and password (see [Protocol](docs/protocol.md)):
    ```

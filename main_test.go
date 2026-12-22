@@ -24,7 +24,7 @@ func start(t *testing.T) (string, webdav.HTTPClient) {
 }
 
 // startAt serves the data directory with the user "tester" and testPassword, and returns a client that logs in as that user.
-func startAt(t *testing.T, data string) (string, webdav.HTTPClient) {
+func startAt(t *testing.T, dataDirectory string) (string, webdav.HTTPClient) {
 	hash, err := hashPassword(testPassword, 1, []byte("salt of the test"))
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func startAt(t *testing.T, data string) (string, webdav.HTTPClient) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listening := httptest.NewServer(&server{data: data, user: "tester", passwordCheck: check})
+	listening := httptest.NewServer(&server{dataDirectory: dataDirectory, user: "tester", passwordCheck: check})
 	t.Cleanup(listening.Close)
 	return listening.URL, webdav.HTTPClientWithBasicAuth(http.DefaultClient, "tester", testPassword)
 }
