@@ -8,10 +8,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -96,7 +98,7 @@ func main() {
 		hashCommand()
 		return
 	}
-	listen := flag.String("listen", "127.0.0.1:5232", "address to serve HTTP on")
+	listen := flag.String("listen", "127.0.0.1:5232", "TCP address to serve HTTP on, or fd/N for the listening stream socket that file descriptor N holds")
 	dataDirectory := flag.String("data-directory", "", "directory that holds the calendars, the address books, and the files")
 	user := flag.String("user", "", "name of the one user")
 	passwordHashFile := flag.String("password-hash", "", "file that holds the line that \"david hash\" printed for the user's password")
@@ -113,11 +115,27 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal((&http.Server{
+	httpServer := &http.Server{
 		Addr:              *listen,
 		Handler:           &server{dataDirectory: *dataDirectory, user: *user, passwordCheck: check},
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,
 		WriteTimeout:      time.Minute,
-	}).ListenAndServe())
+	}
+	number, isInherited := strings.CutPrefix(*listen, "fd/")
+	if !isInherited {
+		log.Fatal(httpServer.ListenAndServe())
+	}
+	descriptor, err := strconv.ParseUint(number, 10, 31)
+	if err != nil {
+		log.Fatalf("-listen takes fd/N with a file descriptor's number N, and got %q.", *listen)
+	}
+	inherited := os.NewFile(uintptr(descriptor), *listen)
+	listener, err := net.FileListener(inherited)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The listener holds its own duplicate of the descriptor.
+	inherited.Close()
+	log.Fatal(httpServer.Serve(listener))
 }

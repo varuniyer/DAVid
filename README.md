@@ -25,7 +25,7 @@ You need Go and a checkout of this repository.
 
 ## Documentation
 
-- [Running](docs/running.md) covers the password hash, the flags, and the address that david serves.
+- [Running](docs/running.md) covers the password hash, the flags, and the address or inherited socket that david serves.
 - [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
 - [Files](docs/files.md) covers the WebDAV tree of ordinary files under `/files/`.
 - [Readers](docs/readers.md) states the iCalendar and vCard forms, times, and durations that david reads and refuses.

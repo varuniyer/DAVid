@@ -8,3 +8,11 @@ david -data-directory /var/lib/david -user me -password-hash password-hash
 ```
 
 david serves plain HTTP on `127.0.0.1:5232`, which `-listen` changes, and checks HTTP basic authentication on every request. Put a TLS server or a tunnel in front of it.
+
+`-listen fd/N` serves on the listening stream socket, Unix or TCP, that david inherits as file descriptor N. A parent process such as an init creates the socket, and its path and permissions decide which processes can connect. For example, Tailscale on the same machine ends TLS and forwards to a Unix socket with `tailscale serve --https=443 unix:/path`:
+
+```
+david -listen fd/3 -data-directory /var/lib/david -user me -password-hash password-hash
+```
+
+david routes each request by its path alone, including the path of a `Destination` header or of a multiget's `href`, so clients can reach it under any host name over the proxy's HTTPS. Serve david at the root of the proxy's host name, because david's answers name paths from the root.
