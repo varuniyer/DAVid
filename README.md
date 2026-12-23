@@ -32,5 +32,4 @@ You need Go and a checkout of this repository.
 - [Recurrence](docs/recurrence.md) states the occurrences that david gives a recurring component and the limit of a rule's expansion.
 - [Storage](docs/storage.md) describes the files that david keeps under the data directory.
 - [Builds](docs/builds.md) covers the Go release, the modules, and the checks.
-- [System Call Lists](docs/system-calls.md) covers the lists of the system calls that david reaches and the commands that write them.
 - [Tests](docs/tests.md) covers the Go tests, the implementations they compare david with, and the three client tests.

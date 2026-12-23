@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Runs every check of this repository, as root on a throwaway Fedora instance with the newest stable Go on PATH.
-# $1 is a checkout of confined. The checks run as nobody on copies of the checkouts.
+# The checks run as nobody on a copy of the checkout.
 set -euo pipefail
 # The lock makes the checks of the other repositories on this instance wait, because one dnf runs at a time.
 flock /var/tmp/check-dnf.lock dnf -y -q install git diffutils findutils util-linux util-linux-script python3 vdirsyncer rclone
 work=$(mktemp -d /var/tmp/c.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cp -a "$(dirname "$(realpath "$0")")" "$work/repository"
-cp -a "$(realpath "$1")" "$work/confined"
 mkdir "$work/home" "$work/tmp"
 chown -R nobody:nobody "$work"
 chmod 755 "$work"
@@ -47,17 +46,6 @@ caldav_and_rclone_tests() {
     client-tests/rclone.sh "$work/david"
 }
 
-system_call_lists() {
-    go build -C "$work/confined/generator" -o "$work/bin/" ./go-system-calls
-    for architecture in $architectures; do
-        GOARCH=$architecture "$work/bin/go-system-calls" . > "$work/$architecture"
-        GOARCH=$architecture "$work/bin/go-system-calls" -never-called hashCommand . > "$work/server-$architecture"
-        for list in $architecture server-$architecture; do
-            diff --unified system-calls/"$list" "$work/$list" || { echo "system-calls/$list is stale. Write the lists again with the commands in docs/system-calls.md."; exit 1; }
-        done
-    done
-}
-
 cross_builds() {
     for architecture in $architectures; do
         GOARCH=$architecture go build -o "$work/david-linux-$architecture" .
@@ -69,7 +57,7 @@ unprivileged_checks() {
     go get -u -t ./...
     go mod tidy
     go build -o "$work/david" .
-    in_parallel static_checks 'go test ./...' "client-tests/vdirsyncer.sh $work/david" caldav_and_rclone_tests system_call_lists cross_builds
+    in_parallel static_checks 'go test ./...' "client-tests/vdirsyncer.sh $work/david" caldav_and_rclone_tests cross_builds
 }
-export -f unprivileged_checks in_parallel static_checks caldav_and_rclone_tests system_call_lists cross_builds
+export -f unprivileged_checks in_parallel static_checks caldav_and_rclone_tests cross_builds
 setpriv --reuid=nobody --regid=nobody --clear-groups --no-new-privs env -u GOPATH -u GOCACHE -u GOMODCACHE -u XDG_CACHE_HOME HOME="$work/home" TMPDIR="$work/tmp" SHELL=/bin/bash bash -euo pipefail -c unprivileged_checks
