@@ -1,4 +1,4 @@
-# david
+# DAVid
 
 david is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
 

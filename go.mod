@@ -1,4 +1,4 @@
-module david
+module DAVid
 
 go 1.27
 
