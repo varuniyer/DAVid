@@ -45,7 +45,9 @@ func pythonCaldav(david, work string) error {
 	if err := run("", nil, nil, work+"/venv/bin/pip", "install", "--quiet", work+"/caldav[test]", "caldav-server-tester"); err != nil {
 		return err
 	}
-	err = run(work+"/caldav", []string{"PYTHON_CALDAV_TEST_EMBEDDED=0", "PYTHON_CALDAV_TEST_DOCKER=0"}, nil, work+"/venv/bin/python", "-I", "-m", "pytest", "-p", "no:cacheprovider", "-rs", "-k", "david",
+	// The suite looks for docker-compose on PATH. A directory there that the test's user cannot enter, such as one of
+	// root's home, fails that search with "permission denied", so PATH holds system directories alone.
+	err = run(work+"/caldav", []string{"PYTHON_CALDAV_TEST_EMBEDDED=0", "PYTHON_CALDAV_TEST_DOCKER=0", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"}, nil, work+"/venv/bin/python", "-I", "-m", "pytest", "-p", "no:cacheprovider", "-rs", "-k", "david",
 		"tests/test_caldav.py", "tests/test_async_integration.py")
 	if err != nil {
 		return err
