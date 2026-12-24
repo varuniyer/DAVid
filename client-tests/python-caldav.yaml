@@ -1,4 +1,4 @@
-# The server entry that client-tests/python-caldav.sh gives the test suite of python-caldav. Each
+# The server entry that client-tests/python-caldav.go gives the test suite of python-caldav. Each
 # feature below is one that david leaves out, and the suite skips or adapts the tests that need it.
 test-servers:
   david:
