@@ -1,6 +1,6 @@
 # Protocol
 
-- david serves calendars under `/calendars/<name>/` and address books under `/addressbooks/<name>/`, and a client finds both through `/.well-known/caldav`, `/.well-known/carddav`, or `/principal/`. It serves plain files under `/files/` (see [Files](files.md)).
+- DAVid serves calendars under `/calendars/<name>/` and address books under `/addressbooks/<name>/`, and a client finds both through `/.well-known/caldav`, `/.well-known/carddav`, or `/principal/`. It serves plain files under `/files/` (see [Files](files.md)).
 - It answers OPTIONS, PROPFIND, PROPPATCH, MKCOL, MKCALENDAR, GET, HEAD, PUT, DELETE, COPY, MOVE, and REPORT, one request at a time under `/calendars/` and `/addressbooks/`.
 - A calendar takes events, tasks, and journals, or only the component types that its MKCALENDAR names.
 - COPY and MOVE take one object, and the destination is an object path in a collection of the same home.

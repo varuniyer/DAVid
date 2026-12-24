@@ -1,13 +1,13 @@
 # Readers
 
-david reads iCalendar (RFC 5545) and vCard (RFC 6350) content with its own code. This page states the forms that the code takes and the forms that it refuses. [Tests](tests.md) covers how the readings are tested.
+DAVid reads iCalendar (RFC 5545) and vCard (RFC 6350) content with its own code. This page states the forms that the code takes and the forms that it refuses. [Tests](tests.md) covers how the readings are tested.
 
 ## Content Lines
 
-- A line ends in CRLF or LF, and a line that starts with a space or a tab continues the line before it (RFC 5545 section 3.1). david skips an empty line.
-- A line holds a name, parameters that each follow a semicolon, and a value after the first colon outside double quotes. david reads the names of components, lines, and parameters in upper case, and it leaves a vCard group out of a line's name.
-- A parameter holds its values between commas after `=`. A value in double quotes may hold a colon, a semicolon, or a comma, and a comma, a semicolon, or a colon follows its closing quote. david keeps each parameter value as sent, so a caret escape of RFC 6868 stays in the value.
-- A line's value is the text after the colon as sent. david reads the escapes `\\`, `\,`, `\;`, `\n`, and `\N` of a TEXT value (RFC 5545 section 3.3.11) where it compares the UIDs of a PUT and where a query tests a property with text. An address book query reads them in every field. A calendar query reads them in a value whose VALUE parameter is TEXT and, where the property has no VALUE parameter, in every property but the ones to which RFC 5545 gives another type, such as URL, ATTENDEE, and RRULE.
+- A line ends in CRLF or LF, and a line that starts with a space or a tab continues the line before it (RFC 5545 section 3.1). DAVid skips an empty line.
+- A line holds a name, parameters that each follow a semicolon, and a value after the first colon outside double quotes. DAVid reads the names of components, lines, and parameters in upper case, and it leaves a vCard group out of a line's name.
+- A parameter holds its values between commas after `=`. A value in double quotes may hold a colon, a semicolon, or a comma, and a comma, a semicolon, or a colon follows its closing quote. DAVid keeps each parameter value as sent, so a caret escape of RFC 6868 stays in the value.
+- A line's value is the text after the colon as sent. DAVid reads the escapes `\\`, `\,`, `\;`, `\n`, and `\N` of a TEXT value (RFC 5545 section 3.3.11) where it compares the UIDs of a PUT and where a query tests a property with text. An address book query reads them in every field. A calendar query reads them in a value whose VALUE parameter is TEXT and, where the property has no VALUE parameter, in every property but the ones to which RFC 5545 gives another type, such as URL, ATTENDEE, and RRULE.
 - Content is one component, which may hold other components. It starts with the component's BEGIN line and ends with its END line, and each END line names the open component.
 - The reader refuses content of any other form.
 
@@ -29,4 +29,4 @@ A PUT answers 400 for content that the reader refuses and for an object of anoth
 
 ## Durations
 
-A DURATION is an optional sign, `P`, and weeks, days, or a time, as in `P1W`, `-PT15M`, and `P1DT2H30M` (RFC 5545 section 3.3.6). Weeks stand alone, and a time may follow days. A time is `T` and hours, minutes, or seconds, where minutes may follow hours and seconds may follow minutes. david refuses any other form.
+A DURATION is an optional sign, `P`, and weeks, days, or a time, as in `P1W`, `-PT15M`, and `P1DT2H30M` (RFC 5545 section 3.3.6). Weeks stand alone, and a time may follow days. A time is `T` and hours, minutes, or seconds, where minutes may follow hours and seconds may follow minutes. DAVid refuses any other form.

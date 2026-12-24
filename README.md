@@ -1,6 +1,6 @@
 # DAVid
 
-david is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
+DAVid is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
 ## Quickstart
 
@@ -25,11 +25,11 @@ You need Go and a checkout of this repository.
 
 ## Documentation
 
-- [Running](docs/running.md) covers the password hash, the flags, and the address or inherited socket that david serves.
-- [Protocol](docs/protocol.md) lists the paths, methods, and reports that david serves.
+- [Running](docs/running.md) covers the password hash, the flags, and the address or inherited socket that DAVid serves.
+- [Protocol](docs/protocol.md) lists the paths, methods, and reports that DAVid serves.
 - [Files](docs/files.md) covers the WebDAV tree of ordinary files under `/files/`.
-- [Readers](docs/readers.md) states the iCalendar and vCard forms, times, and durations that david reads and refuses.
-- [Recurrence](docs/recurrence.md) states the occurrences that david gives a recurring component and the limit of a rule's expansion.
-- [Storage](docs/storage.md) describes the files that david keeps under the data directory.
+- [Readers](docs/readers.md) states the iCalendar and vCard forms, times, and durations that DAVid reads and refuses.
+- [Recurrence](docs/recurrence.md) states the occurrences that DAVid gives a recurring component and the limit of a rule's expansion.
+- [Storage](docs/storage.md) describes the files that DAVid keeps under the data directory.
 - [Builds](docs/builds.md) covers the Go release, the modules, and the checks.
-- [Tests](docs/tests.md) covers the Go tests, the implementations they compare david with, and the three client tests.
+- [Tests](docs/tests.md) covers the Go tests, the implementations they compare DAVid with, and the three client tests.
