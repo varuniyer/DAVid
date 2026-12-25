@@ -247,7 +247,7 @@ func (davServer *server) propfind(responseWriter http.ResponseWriter, request *h
 		}
 		paths = append(paths, members...)
 	}
-	var responses []*element
+	answer := &multistatus{responseWriter: responseWriter}
 	for index, path := range paths {
 		member, _ := resolve(path)
 		loaded, err := davServer.load(member)
@@ -256,10 +256,10 @@ func (davServer *server) propfind(responseWriter http.ResponseWriter, request *h
 			continue
 		}
 		if err != nil {
-			fail(responseWriter, err)
+			answer.failUnlessSent(err)
 			return
 		}
-		responses = append(responses, davServer.response(loaded, body.child("prop")))
+		answer.add(davServer.response(loaded, body.child("prop")))
 	}
-	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
+	answer.end()
 }

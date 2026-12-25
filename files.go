@@ -216,22 +216,23 @@ func filesPropfind(responseWriter http.ResponseWriter, request *http.Request, fi
 		fail(responseWriter, err)
 		return
 	}
-	responses := []*element{filesResponse(name, information, body.child("prop"))}
+	var members []fs.DirEntry
 	if depth == "1" && information.IsDir() {
-		members, err := fs.ReadDir(files.FS(), name)
-		if err != nil {
+		if members, err = fs.ReadDir(files.FS(), name); err != nil {
 			fail(responseWriter, err)
 			return
 		}
-		for _, member := range members {
-			memberInformation, err := member.Info()
-			if err != nil || isUpload(member.Name()) || !memberInformation.Mode().IsRegular() && !memberInformation.IsDir() {
-				continue
-			}
-			responses = append(responses, filesResponse(path.Join(name, member.Name()), memberInformation, body.child("prop")))
-		}
 	}
-	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
+	answer := &multistatus{responseWriter: responseWriter}
+	answer.add(filesResponse(name, information, body.child("prop")))
+	for _, member := range members {
+		memberInformation, err := member.Info()
+		if err != nil || isUpload(member.Name()) || !memberInformation.Mode().IsRegular() && !memberInformation.IsDir() {
+			continue
+		}
+		answer.add(filesResponse(path.Join(name, member.Name()), memberInformation, body.child("prop")))
+	}
+	answer.end()
 }
 
 func filesGet(responseWriter http.ResponseWriter, request *http.Request, files *os.Root, name string) {

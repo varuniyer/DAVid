@@ -42,7 +42,7 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 		http.Error(responseWriter, "REPORT takes an XML body.", http.StatusBadRequest)
 		return
 	}
-	var responses []*element
+	answer := &multistatus{responseWriter: responseWriter}
 	switch body.Name.Local {
 	case calendarMultigetReport, addressBookMultigetReport:
 		// A multiget answers each href that names an object, and 404 for any other href.
@@ -53,20 +53,20 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 			absent := dav("response", dav("href").withText(child.Text), status(http.StatusNotFound))
 			parsed, err := url.Parse(strings.TrimSpace(child.Text))
 			if err != nil {
-				responses = append(responses, absent)
+				answer.add(absent)
 				continue
 			}
 			object, isResource := resolve(parsed.Path)
 			if !isResource || object.level != objectLevel {
-				responses = append(responses, absent)
+				answer.add(absent)
 				continue
 			}
 			response, err := davServer.objectResponse(object, body.child("prop"))
 			if err != nil {
-				fail(responseWriter, err)
+				answer.failUnlessSent(err)
 				return
 			}
-			responses = append(responses, response)
+			answer.add(response)
 		}
 	case calendarQueryReport, addressBookQueryReport:
 		if target.level != collectionLevel {
@@ -89,7 +89,7 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 			object, _ := resolve(path)
 			loaded, err := davServer.load(object)
 			if err != nil {
-				fail(responseWriter, err)
+				answer.failUnlessSent(err)
 				return
 			}
 			matched := true
@@ -126,7 +126,7 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 				}
 			}
 			if matched {
-				responses = append(responses, davServer.response(loaded, body.child("prop")))
+				answer.add(davServer.response(loaded, body.child("prop")))
 			}
 		}
 	case syncCollectionReport:
@@ -174,24 +174,24 @@ func (davServer *server) report(responseWriter http.ResponseWriter, request *htt
 				sort.SliceStable(changed, func(i, j int) bool { return changeOf(changed[i]) < changeOf(changed[j]) })
 				changed = changed[:limit]
 				collection.state.ChangeCount = changeOf(changed[limit-1])
-				responses = append(responses, dav("response", href(target.path), status(http.StatusInsufficientStorage), dav("error", dav("number-of-matches-within-limits"))))
+				answer.add(dav("response", href(target.path), status(http.StatusInsufficientStorage), dav("error", dav("number-of-matches-within-limits"))))
 			}
 		}
 		for _, path := range changed {
 			object, _ := resolve(path)
 			response, err := davServer.objectResponse(object, body.child("prop"))
 			if err != nil {
-				fail(responseWriter, err)
+				answer.failUnlessSent(err)
 				return
 			}
-			responses = append(responses, response)
+			answer.add(response)
 		}
 		token := knownProperty(davName(syncToken)).value(davServer, collection)
 		token.Name = davName(syncToken)
-		responses = append(responses, token)
+		answer.add(token)
 	default:
 		http.Error(responseWriter, "The server answers the query, multiget, and sync-collection reports.", http.StatusForbidden)
 		return
 	}
-	writeXML(responseWriter, http.StatusMultiStatus, dav("multistatus", responses...))
+	answer.end()
 }

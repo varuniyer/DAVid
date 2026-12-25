@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"log"
 	"net/http"
 	"sort"
 )
@@ -97,16 +98,21 @@ func parseXML(reader io.Reader) (*element, error) {
 	}
 }
 
+func writeXMLHeader(responseWriter http.ResponseWriter, code int) {
+	responseWriter.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	responseWriter.WriteHeader(code)
+}
+
 func writeXML(responseWriter http.ResponseWriter, code int, root *element) {
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
 	root.write(&buffer, true)
-	responseWriter.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	responseWriter.WriteHeader(code)
+	writeXMLHeader(responseWriter, code)
 	responseWriter.Write(buffer.Bytes())
 }
 
-func (xmlElement *element) write(buffer *bytes.Buffer, isRoot bool) {
+// writeStart leaves the opening tag without its closing bracket, so the caller chooses between ">" and "/>".
+func (xmlElement *element) writeStart(buffer *bytes.Buffer, isRoot bool) string {
 	tag := xmlElement.Name.Local
 	prefix, hasPrefix := prefixes[xmlElement.Name.Space]
 	if hasPrefix {
@@ -134,6 +140,11 @@ func (xmlElement *element) write(buffer *bytes.Buffer, isRoot bool) {
 	for _, key := range keys {
 		writeAttribute(buffer, key, xmlElement.Attributes[key])
 	}
+	return tag
+}
+
+func (xmlElement *element) write(buffer *bytes.Buffer, isRoot bool) {
+	tag := xmlElement.writeStart(buffer, isRoot)
 	if xmlElement.Text == "" && len(xmlElement.Children) == 0 {
 		buffer.WriteString("/>")
 		return
@@ -150,4 +161,56 @@ func writeAttribute(buffer *bytes.Buffer, key, value string) {
 	buffer.WriteString(" " + key + `="`)
 	xml.EscapeText(buffer, []byte(value))
 	buffer.WriteString(`"`)
+}
+
+// A multistatus collects a few responses at a time and sends them, so memory holds one part of a long reply at once.
+type multistatus struct {
+	responseWriter http.ResponseWriter
+	buffer         bytes.Buffer
+	rootTag        string
+	isSent         bool
+}
+
+func (answer *multistatus) add(response *element) {
+	if answer.isEmpty() {
+		answer.buffer.WriteString(xml.Header)
+		answer.rootTag = dav("multistatus").writeStart(&answer.buffer, true)
+		answer.buffer.WriteString(">")
+	}
+	response.write(&answer.buffer, false)
+	if answer.buffer.Len() >= 64<<10 {
+		answer.send()
+	}
+}
+
+func (answer *multistatus) isEmpty() bool { return !answer.isSent && answer.buffer.Len() == 0 }
+
+func (answer *multistatus) send() {
+	if !answer.isSent {
+		writeXMLHeader(answer.responseWriter, http.StatusMultiStatus)
+		answer.isSent = true
+	}
+	if _, err := answer.responseWriter.Write(answer.buffer.Bytes()); err != nil {
+		panic(http.ErrAbortHandler)
+	}
+	answer.buffer.Reset()
+}
+
+// A status can no longer change once it has left, so only an aborted connection tells the client of a later failure.
+func (answer *multistatus) failUnlessSent(err error) {
+	if !answer.isSent {
+		fail(answer.responseWriter, err)
+		return
+	}
+	log.Print(err)
+	panic(http.ErrAbortHandler)
+}
+
+func (answer *multistatus) end() {
+	if answer.isEmpty() {
+		writeXML(answer.responseWriter, http.StatusMultiStatus, dav("multistatus"))
+		return
+	}
+	answer.buffer.WriteString("</" + answer.rootTag + ">")
+	answer.send()
 }
