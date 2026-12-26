@@ -1,5 +1,9 @@
 # DAVid
 
+<p><img src="docs/logo.svg" alt="The logo shows the Go gopher holding a folder with a calendar, a contact card, and a file." height="220"></p>
+
+<sub>[Renée French](https://reneefrench.blogspot.com/) designed the Go gopher, and [Takuya Ueda](https://github.com/golang-samples/gopher-vector) vectorized it ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). I moved its paws and added the folder.</sub>
+
 DAVid is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The name stands for "dav individual daemon".
 
 ## Quickstart
