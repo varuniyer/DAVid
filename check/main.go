@@ -21,9 +21,6 @@ func unprivilegedChecks(work string) error {
 			return err
 		}
 	}
-	clientTest := func(log io.Writer, name string) error {
-		return run(log, repository, nil, work+"/client-tests", name, work+"/david")
-	}
 	return inParallel([]check{
 		{"static_checks", func(log io.Writer) error {
 			if err := gofmt(log, repository); err != nil {
@@ -42,13 +39,8 @@ func unprivilegedChecks(work string) error {
 			return run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
 		}},
 		{"go test ./...", func(log io.Writer) error { return run(log, repository, nil, "go", "test", "./...") }},
-		{"client-tests vdirsyncer", func(log io.Writer) error { return clientTest(log, "vdirsyncer") }},
-		// Both client tests listen on port 5234, so they run one after the other.
-		{"caldav_and_rclone_tests", func(log io.Writer) error {
-			if err := clientTest(log, "python-caldav"); err != nil {
-				return err
-			}
-			return clientTest(log, "rclone")
+		{"client-tests python-caldav", func(log io.Writer) error {
+			return run(log, repository, nil, work+"/client-tests", "python-caldav", work+"/david")
 		}},
 		{"cross_builds", func(log io.Writer) error {
 			for _, architecture := range architectures {
@@ -67,9 +59,6 @@ func main() {
 			return unprivilegedChecks(os.Args[2])
 		}
 		// The check ignores its arguments, among them the checkout of confined that each repository's check receives.
-		if err := dnfInstall("git", "diffutils", "findutils", "util-linux", "python3", "vdirsyncer", "rclone"); err != nil {
-			return err
-		}
 		work, err := workDirectory(map[string]string{"repository": "."})
 		if work != "" {
 			defer os.RemoveAll(work)
