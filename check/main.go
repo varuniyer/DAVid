@@ -61,7 +61,6 @@ func main() {
 		if len(os.Args) == 3 && os.Args[1] == "-unprivileged" {
 			return unprivilegedChecks(os.Args[2])
 		}
-		// The check ignores its arguments, among them the checkout of confined that each repository's check receives.
 		work, err := workDirectory(map[string]string{"repository": "."})
 		if work != "" {
 			defer os.RemoveAll(work)
