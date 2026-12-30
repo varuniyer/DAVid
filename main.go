@@ -1,3 +1,5 @@
+//go:build linux && (arm64 || amd64)
+
 // The david command serves one user's calendars and address books over CalDAV and CardDAV, and a tree of
 // files over WebDAV, from files under a data directory. "david hash" prints the hash of a password that it reads from a terminal
 // whose echo it turns off.
@@ -68,6 +70,8 @@ func hashCommand() {
 		if stopped {
 			// os/signal keeps its handler for SIGTSTP once Notify names it, so the kernel gets the default action
 			// for this stop alone. It delivers a signal that a thread sends to itself before the call returns.
+			// The four words are the kernel's sigaction on every target that this file's build constraint admits.
+			// check/ compiles this file for each architecture of its list, so an entry outside the constraint stops the check.
 			var defaultAction, notifyingAction [4]uintptr
 			runtime.LockOSThread()
 			syscall.Syscall6(syscall.SYS_RT_SIGACTION, uintptr(syscall.SIGTSTP), uintptr(unsafe.Pointer(&defaultAction)), uintptr(unsafe.Pointer(&notifyingAction)), 8, 0, 0)
