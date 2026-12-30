@@ -30,7 +30,7 @@ func unprivilegedChecks(work string) error {
 			if err := gocichecks.Run(log, repository, nil, "go", "vet", "./..."); err != nil {
 				return err
 			}
-			if err := gocichecks.OutsideImports(log, repository, nil, nil, "."); err != nil {
+			if err := gocichecks.OutsideImports(log, repository, nil, []string{"PBKDF2-passwords"}, "."); err != nil {
 				return err
 			}
 			return gocichecks.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
@@ -58,7 +58,7 @@ func main() {
 		if len(os.Args) == 3 && os.Args[1] == "-unprivileged" {
 			return unprivilegedChecks(os.Args[2])
 		}
-		work, err := gocichecks.WorkDirectory(map[string]string{"repository": "."})
+		work, err := gocichecks.WorkDirectory(map[string]string{"repository": ".", "PBKDF2-passwords": "../PBKDF2-passwords"})
 		if work != "" {
 			defer os.RemoveAll(work)
 		}

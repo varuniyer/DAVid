@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -54,7 +55,10 @@ func entityTagFromStat(information fs.FileInfo) string {
 
 // storeFile keeps the temporary file in the target's directory, because a rename within one directory replaces the target atomically.
 func storeFile(files *os.Root, name string, content io.Reader) error {
-	temporary := path.Join(path.Dir(name), uploadPrefix+hex.EncodeToString(randomBytes(8)))
+	// rand.Read ends the process when it fails.
+	suffix := make([]byte, 8)
+	rand.Read(suffix)
+	temporary := path.Join(path.Dir(name), uploadPrefix+hex.EncodeToString(suffix))
 	file, err := files.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err

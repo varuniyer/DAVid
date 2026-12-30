@@ -12,12 +12,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	pbkdf2passwords "PBKDF2-passwords"
 )
 
 // writePasswordHash writes testPassword's hash to a new file and returns the file's path.
 func writePasswordHash(t *testing.T) string {
 	t.Helper()
-	hash, err := hashPassword(testPassword, 1, []byte("salt of the test"))
+	hash, err := pbkdf2passwords.NameFirst.Hash(testPassword, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

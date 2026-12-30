@@ -37,7 +37,7 @@ func fail(responseWriter http.ResponseWriter, err error) {
 func (davServer *server) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
 	user, password, hasCredentials := request.BasicAuth()
 	if !hasCredentials || subtle.ConstantTimeCompare([]byte(user), []byte(davServer.user)) != 1 ||
-		!davServer.passwordCheck.accepts(password) {
+		!davServer.passwordCheck.AcceptsCached(password) {
 		responseWriter.Header().Set("WWW-Authenticate", `Basic realm="david", charset="UTF-8"`)
 		http.Error(responseWriter, "The request needs the user's name and password.", http.StatusUnauthorized)
 		return

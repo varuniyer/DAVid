@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	pbkdf2passwords "PBKDF2-passwords"
+
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-vcard"
 	"github.com/emersion/go-webdav"
@@ -25,11 +27,11 @@ func start(t *testing.T) (string, webdav.HTTPClient) {
 
 // startAt serves the data directory with the user "tester" and testPassword, and returns a client that logs in as that user.
 func startAt(t *testing.T, dataDirectory string) (string, webdav.HTTPClient) {
-	hash, err := hashPassword(testPassword, 1, []byte("salt of the test"))
+	hash, err := pbkdf2passwords.NameFirst.Hash(testPassword, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := readPasswordHash(hash)
+	check, err := pbkdf2passwords.NameFirst.Read(hash, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
