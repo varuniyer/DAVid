@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"PBKDF2-passwords/pseudoterminal"
 )
 
 const password = "client-test-password"
@@ -60,7 +62,7 @@ func makeDirectories(directory string, names ...string) error {
 // serve starts david on the loopback port with its data under work/data and returns once it takes connections.
 // The returned function ends it.
 func serve(david, work, port string) (func(), error) {
-	hash, err := hashAtTerminal(david, password)
+	hash, err := pseudoterminal.Hash(david, password)
 	if err != nil {
 		return nil, err
 	}

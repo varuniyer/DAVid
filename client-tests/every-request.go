@@ -17,6 +17,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"PBKDF2-passwords/pseudoterminal"
 )
 
 // An exchange is a request and the status that answers it. Its headers come in pairs of a name and a value.
@@ -334,7 +336,7 @@ func clientOf(network, address string) *http.Client {
 
 // everyRequest sends david each kind of request, over each kind of socket, so that the server runs every path it has.
 func everyRequest(david, work string) error {
-	hash, err := hashAtTerminal(david, password)
+	hash, err := pseudoterminal.Hash(david, password)
 	if err != nil {
 		return err
 	}
