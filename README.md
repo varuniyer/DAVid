@@ -8,7 +8,7 @@ DAVid is a CalDAV, CardDAV, and WebDAV server for one user, written in Go. The n
 
 ## Quickstart
 
-You need Go and a checkout of this repository.
+You need Go, a checkout of this repository, and a checkout of my PBKDF2-passwords repository beside it.
 
 1. Build the binary with Go's defaults (see [Builds](docs/builds.md) for the build with the newest modules):
    ```
