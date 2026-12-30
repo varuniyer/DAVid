@@ -46,8 +46,9 @@ func pythonCaldav(david, work string) error {
 		return err
 	}
 	// The suite looks for docker-compose on PATH. A directory there that the test's user cannot enter, such as one of
-	// root's home, fails that search with "permission denied", so PATH holds system directories alone.
-	err = run(work+"/caldav", []string{"PYTHON_CALDAV_TEST_EMBEDDED=0", "PYTHON_CALDAV_TEST_DOCKER=0", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"}, nil, work+"/venv/bin/python", "-I", "-m", "pytest", "-p", "no:cacheprovider", "-rs", "-k", "david",
+	// root's home, fails that search with "permission denied", so PATH holds system directories alone. Its asynchronous
+	// tests store an event's times as UTC and search with those clock times in the local time zone, so that zone is UTC.
+	err = run(work+"/caldav", []string{"PYTHON_CALDAV_TEST_EMBEDDED=0", "PYTHON_CALDAV_TEST_DOCKER=0", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin", "TZ=UTC"}, nil, work+"/venv/bin/python", "-I", "-m", "pytest", "-p", "no:cacheprovider", "-rs", "-k", "david",
 		"tests/test_caldav.py", "tests/test_async_integration.py")
 	if err != nil {
 		return err
