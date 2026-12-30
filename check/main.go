@@ -3,10 +3,11 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
+
+	gocichecks "Go-CI-checks"
 )
 
 func unprivilegedChecks(work string) error {
@@ -17,37 +18,33 @@ func unprivilegedChecks(work string) error {
 		{"build", "-o", work + "/david", "."},
 		{"build", "-o", work + "/client-tests", "./client-tests"},
 	} {
-		if err := run(os.Stdout, repository, nil, "go", arguments...); err != nil {
+		if err := gocichecks.Run(os.Stdout, repository, nil, "go", arguments...); err != nil {
 			return err
 		}
 	}
-	return inParallel([]check{
-		{"static_checks", func(log io.Writer) error {
-			if err := gofmt(log, repository); err != nil {
+	return gocichecks.InParallel([]gocichecks.Check{
+		{Name: "static_checks", Body: func(log io.Writer) error {
+			if err := gocichecks.Gofmt(log, repository); err != nil {
 				return err
 			}
-			if err := run(log, repository, nil, "go", "vet", "./..."); err != nil {
+			if err := gocichecks.Run(log, repository, nil, "go", "vet", "./..."); err != nil {
 				return err
 			}
-			outside, err := capturedOutput(log, repository, nil, "go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{$.ImportPath}}{{end}}{{end}}", ".")
-			if err != nil {
+			if err := gocichecks.OutsideImports(log, repository, nil, nil, "."); err != nil {
 				return err
 			}
-			if outside != "" {
-				return errors.New("These packages come from outside the standard library: " + outside)
-			}
-			return run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
+			return gocichecks.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
 		}},
-		{"go test ./...", func(log io.Writer) error { return run(log, repository, nil, "go", "test", "./...") }},
-		{"client-tests python-caldav", func(log io.Writer) error {
-			return run(log, repository, nil, work+"/client-tests", "python-caldav", work+"/david")
+		{Name: "go test ./...", Body: func(log io.Writer) error { return gocichecks.Run(log, repository, nil, "go", "test", "./...") }},
+		{Name: "client-tests python-caldav", Body: func(log io.Writer) error {
+			return gocichecks.Run(log, repository, nil, work+"/client-tests", "python-caldav", work+"/david")
 		}},
-		{"client-tests every-request", func(log io.Writer) error {
-			return run(log, repository, nil, work+"/client-tests", "every-request", work+"/david")
+		{Name: "client-tests every-request", Body: func(log io.Writer) error {
+			return gocichecks.Run(log, repository, nil, work+"/client-tests", "every-request", work+"/david")
 		}},
-		{"cross_builds", func(log io.Writer) error {
-			for _, architecture := range architectures {
-				if err := run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/david-linux-"+architecture, "."); err != nil {
+		{Name: "cross_builds", Body: func(log io.Writer) error {
+			for _, architecture := range gocichecks.Architectures {
+				if err := gocichecks.Run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/david-linux-"+architecture, "."); err != nil {
 					return err
 				}
 			}
@@ -57,17 +54,17 @@ func unprivilegedChecks(work string) error {
 }
 
 func main() {
-	exitOnFailure(func() error {
+	gocichecks.ExitOnFailure(func() error {
 		if len(os.Args) == 3 && os.Args[1] == "-unprivileged" {
 			return unprivilegedChecks(os.Args[2])
 		}
-		work, err := workDirectory(map[string]string{"repository": "."})
+		work, err := gocichecks.WorkDirectory(map[string]string{"repository": "."})
 		if work != "" {
 			defer os.RemoveAll(work)
 		}
 		if err != nil {
 			return err
 		}
-		return runUnprivileged(work, "-unprivileged", work)
+		return gocichecks.RunUnprivileged(work, "-unprivileged", work)
 	})
 }

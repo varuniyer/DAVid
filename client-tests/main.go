@@ -24,7 +24,7 @@ const (
 	vdirsyncerPort = "5233"
 )
 
-// Unlike the run of check/shared.go, a separate program's, this run gives its command input and the console.
+// Unlike gocichecks.Run, which the check command calls, this run gives its command input and the console.
 func run(directory string, env []string, input io.Reader, name string, arguments ...string) error {
 	command := exec.Command(name, arguments...)
 	command.Dir, command.Env = directory, append(os.Environ(), env...)
